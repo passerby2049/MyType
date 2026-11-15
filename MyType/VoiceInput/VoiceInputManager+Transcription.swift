@@ -6,6 +6,7 @@ import AudioCommon
 import Foundation
 import MLX
 import Qwen3ASR
+import SpeechKit
 import os
 
 private let logger = Logger(
@@ -35,10 +36,8 @@ extension VoiceInputManager {
         if let model = qwen3Model, qwen3LoadedEngine == engine { return model }
         guard let modelID = engine.modelID else { throw TranscriptionError.couldNotDownloadModel }
         qwen3Model = nil
-        // Download and weight loading off the main thread (~2 GB for 1.7B).
-        let model = try await Task.detached(priority: .userInitiated) {
-            try await Qwen3ASRModel.fromPretrained(modelId: modelID)
-        }.value
+        // Download and weight loading off the main thread (~2 GB for 1.7B), shared with the other apps (SpeechKit).
+        let model = try await QwenSpeech.load(modelID)
         qwen3Model = model
         qwen3LoadedEngine = engine
         return model
@@ -53,18 +52,13 @@ extension VoiceInputManager {
         language: VoiceInputLanguage
     ) async throws -> String {
         let model = try await qwen3Model(for: engine)
-        let options = Qwen3DecodingOptions(language: language.qwen3Hint, context: Self.recognitionContext())
-        let (text, audioSeconds, loadSeconds) = try await Task.detached(priority: .userInitiated) {
-            // MLX keeps the decode's scratch buffers for reuse, up to Qwen3ASR's 4 GB cap: 1–2.5 GB on top of the
-            // ~1.8 GB of weights for as long as the app runs. Emptying it after each run costs nothing measurable
-            // (40 recordings: median 0.548 → 0.550 s, same text; eval/asr-bench mem-bench).
-            defer { Memory.clearCache() }
-            let loadStart = Date()
-            let samples = try AudioFileLoader.load(url: url, targetSampleRate: 16000)
-            let loadSeconds = Date().timeIntervalSince(loadStart)
-            let text = try model.transcribeCheckingCancellation(audio: samples, sampleRate: 16000, options: options)
-            return (text, Double(samples.count) / 16000, loadSeconds)
-        }.value
+        // Reading the file is timed apart from recognizing it (the log below); recognizing frees MLX's scratch after.
+        let loadStart = Date()
+        let samples = try await QwenSpeech.audio(from: url)
+        let loadSeconds = Date().timeIntervalSince(loadStart)
+        let audioSeconds = Double(samples.count) / 16000
+        let text = try await QwenSpeech.transcribe(model, samples: samples, rate: 16000,
+                                                   language: language.qwen3Hint, context: Self.recognitionContext()) ?? ""
         // Capture gap: how much of the time the user held the key isn't in
         // the file — a slow microphone start eats the first words.
         let gapMs = Int((recordingDuration - audioSeconds) * 1000)
@@ -81,13 +75,7 @@ extension VoiceInputManager {
             return try await transcribeWithAppleSpeech(at: url, language: VoiceInputLanguage(rawValue: request.language ?? "") ?? .english)
         }
         let model = try await qwen3Model(for: choice)
-        let options = Qwen3DecodingOptions(language: request.language, context: request.context)
-        let text = try await Task.detached(priority: .userInitiated) {
-            defer { Memory.clearCache() }
-            let samples = try AudioFileLoader.load(url: url, targetSampleRate: 16000)
-            return try model.transcribeCheckingCancellation(audio: samples, sampleRate: 16000, options: options)
-        }.value
-        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return try await QwenSpeech.transcribe(model, file: url, language: request.language, context: request.context) ?? ""
     }
 
     /// The vocabulary as Qwen3-ASR's context: a short list works best (a

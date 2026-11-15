@@ -3,6 +3,7 @@
 
 import AudioCommon
 import Foundation
+import SpeechKit
 
 extension VoiceInputEngineChoice {
     var shortName: String {
@@ -31,9 +32,10 @@ extension VoiceInputEngineChoice {
 
     var requiresDownload: Bool { modelID != nil }
 
-    /// Where speech-swift keeps the model (~/Library/Caches/qwen3-speech/…).
+    /// Where the model lives (SpeechKit: the shared App Group folder when the app is in it, else
+    /// ~/Library/Caches/qwen3-speech/…).
     var cacheDirectory: URL? {
-        modelID.flatMap { try? HuggingFaceDownloader.getCacheDirectory(for: $0) }
+        modelID.flatMap { QwenSpeech.folder(for: $0) }
     }
 
     var modelsPresentOnDisk: Bool {

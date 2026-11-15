@@ -10,6 +10,7 @@
 		AA000001AAAA000000000001 /* Qwen3ASR in Frameworks */ = {isa = PBXBuildFile; productRef = AA000002AAAA000000000001 /* Qwen3ASR */; };
 		AA000001AAAA000000000002 /* AudioCommon in Frameworks */ = {isa = PBXBuildFile; productRef = AA000002AAAA000000000002 /* AudioCommon */; };
 		AA000001AAAA000000000003 /* LifeKit in Frameworks */ = {isa = PBXBuildFile; productRef = AA000002AAAA000000000003 /* LifeKit */; };
+		AA000001AAAA000000000004 /* SpeechKit in Frameworks */ = {isa = PBXBuildFile; productRef = AA000002AAAA000000000004 /* SpeechKit */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -32,6 +33,7 @@
 				AA000001AAAA000000000001 /* Qwen3ASR in Frameworks */,
 				AA000001AAAA000000000002 /* AudioCommon in Frameworks */,
 				AA000001AAAA000000000003 /* LifeKit in Frameworks */,
+				AA000001AAAA000000000004 /* SpeechKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -77,6 +79,7 @@
 				AA000002AAAA000000000001 /* Qwen3ASR */,
 				AA000002AAAA000000000002 /* AudioCommon */,
 				AA000002AAAA000000000003 /* LifeKit */,
+				AA000002AAAA000000000004 /* SpeechKit */,
 			);
 			productName = MyType;
 			productReference = 61CA6E682F9084570074F121 /* MyType.app */;
@@ -109,6 +112,7 @@
 			packageReferences = (
 				AA000003AAAA000000000001 /* XCRemoteSwiftPackageReference "speech-swift" */,
 				AA000003AAAA000000000002 /* XCLocalSwiftPackageReference "../LifeKit" */,
+				AA000003AAAA000000000003 /* XCLocalSwiftPackageReference "../SpeechKit" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 61CA6E692F9084570074F121 /* Products */;
@@ -347,6 +351,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../LifeKit;
 		};
+		AA000003AAAA000000000003 /* XCLocalSwiftPackageReference "../SpeechKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../SpeechKit;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -375,6 +383,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = AA000003AAAA000000000002 /* XCLocalSwiftPackageReference "../LifeKit" */;
 			productName = LifeKit;
+		};
+		AA000002AAAA000000000004 /* SpeechKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AA000003AAAA000000000003 /* XCLocalSwiftPackageReference "../SpeechKit" */;
+			productName = SpeechKit;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
