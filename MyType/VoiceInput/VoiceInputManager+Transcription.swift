@@ -57,8 +57,19 @@ extension VoiceInputManager {
         let samples = try await QwenSpeech.audio(from: url)
         let loadSeconds = Date().timeIntervalSince(loadStart)
         let audioSeconds = Double(samples.count) / 16000
-        let text = try await QwenSpeech.transcribe(model, samples: samples, rate: 16000,
-                                                   language: language.qwen3Hint, context: Self.recognitionContext()) ?? ""
+        // Nobody speaking: no recognize (on near silence the model makes text up). Over the 1,537 saved clips this
+        // drops 8, all empty or garbage.
+        guard QwenSpeech.hasSpeech(samples, rate: 16000) else {
+            logger.info("No speech in \(String(format: "%.2f", audioSeconds), privacy: .public) s — not recognized")
+            return ""
+        }
+        let context = Self.recognitionContext()
+        let heard = try await QwenSpeech.transcribe(model, samples: samples, rate: 16000,
+                                                    language: language.qwen3Hint, context: context) ?? ""
+        // The model sometimes reads its context back instead of the speech (10/20: a 2.3 s clip came back as the
+        // whole vocabulary and was typed into the app).
+        let text = Self.echoesContext(heard) ? "" : heard
+        if text.isEmpty, !heard.isEmpty { logger.warning("Recognition read the vocabulary back — dropped") }
         // Capture gap: how much of the time the user held the key isn't in
         // the file — a slow microphone start eats the first words.
         let gapMs = Int((recordingDuration - audioSeconds) * 1000)
@@ -81,6 +92,16 @@ extension VoiceInputManager {
     /// The vocabulary as Qwen3-ASR's context: a short list works best (a
     /// long one is slower and no more accurate).
     static let recognitionContextLimit = 60
+
+    /// Whether `text` is the vocabulary read back: four or more of its terms, and they make up most of the text.
+    static func echoesContext(_ text: String, terms given: [String]? = nil) -> Bool {
+        let terms = given ?? VocabularyStore.shared.enabledTerms.map(\.term)
+        let found = terms.filter { !$0.isEmpty && text.localizedCaseInsensitiveContains($0) }
+        guard found.count >= 4 else { return false }
+        let covered = found.reduce(0) { $0 + $1.count }
+        let letters = text.count(where: { $0.isLetter || $0.isNumber })
+        return Double(covered) >= Double(letters) * 0.6
+    }
 
     static func recognitionContext() -> String? {
         let terms = VocabularyStore.shared.enabledTerms.map(\.term).prefix(recognitionContextLimit)
