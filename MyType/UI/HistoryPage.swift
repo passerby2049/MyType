@@ -105,7 +105,7 @@ enum RecordActions {
             rawText: DictationOptimizer.optimize(record.rawTranscript),
             language: VoiceInputLanguage.current,
             model: LLMRewriter.resolvedModel,
-            vocabularyTerms: VocabularyStore.shared.enabledTerms.map(\.term),
+            vocabulary: VocabularyStore.shared.enabledTerms,
             frontApp: record.targetApp
         )
         let elapsed = Date().timeIntervalSince(started)

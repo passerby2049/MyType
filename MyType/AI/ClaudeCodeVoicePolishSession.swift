@@ -24,8 +24,8 @@ actor ClaudeCodeVoicePolishSession {
     private var stdoutIterator: AsyncStream<String>.AsyncIterator?
     private var stderrTask: Task<Void, Never>?
 
-    /// System prompt currently loaded. A mismatch means the vocabulary or
-    /// language changed since last call — tear down and respawn.
+    /// System prompt currently loaded. A mismatch means the rules (language,
+    /// polish mode) changed since last call — tear down and respawn.
     private var systemPromptInUse: String?
     private var modelInUse: String?
     private var effortInUse: String?
@@ -74,7 +74,7 @@ actor ClaudeCodeVoicePolishSession {
 
     /// Make sure a session with these rules is running, without sending a
     /// turn (no tokens). Called when recording starts, so a session that
-    /// died, has new rules (vocabulary, language) or reached its turn limit
+    /// died, has new rules (language, polish mode) or reached its turn limit
     /// is started while the user speaks, not after — a cold start after
     /// speaking cost ~6 s against ~2 s warm. Returns whether it spawned.
     @discardableResult

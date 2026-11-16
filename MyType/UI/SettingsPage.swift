@@ -274,7 +274,7 @@ private struct PolishSettings: View {
                     rawText: DictationOptimizer.optimize(latest.rawTranscript),
                     language: VoiceInputLanguage.current,
                     model: LLMRewriter.resolvedModel,
-                    vocabularyTerms: VocabularyStore.shared.enabledTerms.map(\.term),
+                    vocabulary: VocabularyStore.shared.enabledTerms,
                     frontApp: latest.targetApp
                 )
                 trial = String(format: "%.1f 秒：", Date().timeIntervalSince(start)) + out

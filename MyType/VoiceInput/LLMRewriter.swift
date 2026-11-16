@@ -99,7 +99,7 @@ enum LLMRewriter {
         rawText: String,
         language: VoiceInputLanguage,
         model: String,
-        vocabularyTerms: [String] = [],
+        vocabulary: [VocabularyTerm] = [],
         frontApp: String? = nil,
         conversation: String? = nil
     ) async throws -> String {
@@ -108,6 +108,8 @@ enum LLMRewriter {
             logger.info("🤖 LLM skipped (\(skipReason, privacy: .public)) — input \(rawText.count) chars")
             return rawText
         }
+        // Only the terms this transcript shows, with their heard forms.
+        let vocabularyBlock = VocabularyMatch.promptBlock(vocabulary, transcript: rawText)
 
         // Claude Code CLI models reuse a warm session for voice polish
         // (the rules are its cached system prompt; one transcript per turn).
@@ -117,7 +119,7 @@ enum LLMRewriter {
                 rawText: rawText,
                 language: language,
                 model: model,
-                vocabularyTerms: vocabularyTerms,
+                vocabulary: vocabularyBlock,
                 frontApp: frontApp,
                 conversation: conversation
             )
@@ -126,7 +128,7 @@ enum LLMRewriter {
         let prompt = buildPrompt(
             text: rawText,
             language: language,
-            vocabularyTerms: vocabularyTerms,
+            vocabulary: vocabularyBlock,
             frontApp: frontApp,
             conversation: conversation
         )
@@ -162,20 +164,17 @@ enum LLMRewriter {
         rawText: String,
         language: VoiceInputLanguage,
         model: String,
-        vocabularyTerms: [String],
+        vocabulary: String?,
         frontApp: String?,
         conversation: String?
     ) async throws -> String {
-        let systemPrompt = buildSystemPrompt(
-            language: language,
-            vocabularyTerms: vocabularyTerms
-        )
+        let systemPrompt = buildSystemPrompt(language: language)
 
         logger.info("🤖 LLM session START — model=\(model, privacy: .public) input=\(rawText.count) chars")
 
         let started = Date.now
         let raw = try await ClaudeCodeVoicePolishSession.shared.polish(
-            text: sessionMessage(text: rawText, frontApp: frontApp, conversation: conversation),
+            text: sessionMessage(text: rawText, frontApp: frontApp, vocabulary: vocabulary, conversation: conversation),
             systemPrompt: systemPrompt,
             model: model,
             effort: resolvedEffort

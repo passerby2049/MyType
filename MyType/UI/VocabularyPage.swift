@@ -2,7 +2,8 @@
 // Vocabulary: the words recognition leans toward, as small tiles with an
 // icon for where each came from (added by you / learned), how often it was
 // heard, and a ✕ on hover. "加词" opens a field at the top; presets are a
-// menu next to it. The foot says how many of them recognition actually takes.
+// menu next to it. The foot says how many of them recognition actually takes;
+// the tooltip shows when a term was last heard and what it gets heard as.
 
 import SwiftUI
 
@@ -112,8 +113,8 @@ struct VocabularyPage: View {
         let enabled = store.enabledTerms.count
         let limit = VoiceInputManager.recognitionContextLimit
         if enabled == 0 { return "识别时不带词。" }
-        if enabled <= limit { return "识别一次最多带 \(limit) 个词，现在启用的 \(enabled) 个都带上了。" }
-        return "识别一次最多带 \(limit) 个词：启用了 \(enabled) 个，带上的是前 \(limit) 个。"
+        if enabled <= limit { return "识别一次最多带 \(limit) 个词，现在启用的 \(enabled) 个都带上了；润色只带这句话里出现的词。" }
+        return "识别一次最多带 \(limit) 个词：启用了 \(enabled) 个，带上的是最近用过的 \(limit) 个；润色只带这句话里出现的词。"
     }
 }
 
@@ -184,7 +185,12 @@ private struct TermTile: View {
             Button(term.enabled ? "停用" : "启用", action: toggle)
             Button("删除", role: .destructive, action: remove)
         }
-        .help(term.lastUsedAt.map { "上次听到：\($0.formatted(.relative(presentation: .named)))" } ?? "还没听到过")
+        .help(help)
+    }
+
+    private var help: String {
+        let last = term.lastUsedAt.map { "上次听到：\($0.formatted(.relative(presentation: .named)))" } ?? "还没听到过"
+        return term.heard.isEmpty ? last : last + "\n常被听成：" + term.heard.joined(separator: "、")
     }
 }
 

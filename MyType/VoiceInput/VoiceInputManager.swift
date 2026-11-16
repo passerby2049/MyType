@@ -274,7 +274,7 @@ final class VoiceInputManager {
             let mode: LLMRewriter.PolishMode? = llmEnabled ? LLMRewriter.polishMode : nil
             let lightPolish = mode.map { $0 != .strict }
             let polishModeRaw = mode?.rawValue
-            let vocabTerms = VocabularyStore.shared.enabledTerms.map(\.term)
+            let vocabTerms = VocabularyStore.shared.enabledTerms
             logger.info("LLM polish enabled? \(llmEnabled, privacy: .public)")
 
             if llmEnabled, let model {
@@ -293,7 +293,7 @@ final class VoiceInputManager {
                         rawText: optimizedText,
                         language: VoiceInputLanguage.current,
                         model: model,
-                        vocabularyTerms: vocabTerms,
+                        vocabulary: vocabTerms,
                         frontApp: capturedTargetName,
                         conversation: conversation?.text
                     )

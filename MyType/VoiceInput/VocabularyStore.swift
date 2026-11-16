@@ -1,6 +1,7 @@
 // Abstract:
 // Custom vocabulary store for voice input — improves STT accuracy
-// for domain-specific terms, proper nouns, and abbreviations.
+// for domain-specific terms, proper nouns, and abbreviations. The term
+// and the rules for using it are in VocabularyTerm.swift.
 
 import Foundation
 import os
@@ -10,56 +11,6 @@ private let logger = Logger(
     category: "VocabularyStore"
 )
 
-/// Source of a vocabulary term.
-enum VocabularyTermSource: String, Codable {
-    case manual     // User-added
-    case automatic  // System-learned from corrections (v2)
-}
-
-struct VocabularyTerm: Codable, Identifiable, Hashable {
-    var id: UUID
-    var term: String
-    var source: VocabularyTermSource
-    var enabled: Bool
-    var hitCount: Int
-    var lastUsedAt: Date?
-
-    init(
-        id: UUID = UUID(),
-        term: String,
-        source: VocabularyTermSource = .manual,
-        enabled: Bool = true,
-        hitCount: Int = 0,
-        lastUsedAt: Date? = nil
-    ) {
-        self.id = id
-        self.term = term
-        self.source = source
-        self.enabled = enabled
-        self.hitCount = hitCount
-        self.lastUsedAt = lastUsedAt
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case id
-        case term
-        case source
-        case enabled
-        case hitCount
-        case lastUsedAt
-    }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
-        term = try container.decode(String.self, forKey: .term)
-        source = try container.decodeIfPresent(VocabularyTermSource.self, forKey: .source) ?? .manual
-        enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
-        hitCount = try container.decodeIfPresent(Int.self, forKey: .hitCount) ?? 0
-        lastUsedAt = try container.decodeIfPresent(Date.self, forKey: .lastUsedAt)
-    }
-}
-
 @MainActor @Observable
 final class VocabularyStore {
     static let shared = VocabularyStore()
@@ -68,6 +19,11 @@ final class VocabularyStore {
 
     var enabledTerms: [VocabularyTerm] {
         terms.filter(\.enabled)
+    }
+
+    /// Recognition context: the most recently used enabled terms.
+    var recognitionTerms: [String] {
+        VocabularyMatch.recognitionTerms(terms)
     }
 
     // nonisolated so the background save Task.detached can read it
@@ -92,7 +48,8 @@ final class VocabularyStore {
             $0.term.lowercased() == trimmed.lowercased()
         }) { return }
 
-        terms.append(VocabularyTerm(term: trimmed))
+        // Counts as just used, so a new term is in recognition's short list at once.
+        terms.append(VocabularyTerm(term: trimmed, lastUsedAt: Date()))
         save()
     }
 
@@ -109,23 +66,21 @@ final class VocabularyStore {
     }
 
     /// Count enabled vocabulary terms in the final output and update
-    /// per-term usage stats. Returns total matched occurrences.
+    /// per-term usage stats. Returns total matched occurrences. Whole words
+    /// only: "Git" inside "GitHub" isn't a use of Git.
     func recordHits(in text: String) -> Int {
         guard !text.isEmpty, !terms.isEmpty else { return 0 }
 
-        let haystack = text.lowercased()
         var total = 0
         var changed = false
         let now = Date()
 
         for index in terms.indices {
             guard terms[index].enabled else { continue }
-            let needle = terms[index].term
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-                .lowercased()
+            let needle = terms[index].term.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !needle.isEmpty else { continue }
 
-            let count = Self.countOccurrences(of: needle, in: haystack)
+            let count = VocabularyMatch.count(needle, in: text)
             if count > 0 {
                 terms[index].hitCount += count
                 terms[index].lastUsedAt = now
@@ -140,12 +95,10 @@ final class VocabularyStore {
 
     // MARK: - Persistence
 
+    /// No file: an empty list (the page's presets fill it). A file that
+    /// can't be read is moved aside, not overwritten by the next save.
     private func load() {
-        guard let data = try? Data(contentsOf: Self.fileURL) else {
-            // Seed with some defaults for first run
-            seedDefaults()
-            return
-        }
+        guard let data = try? Data(contentsOf: Self.fileURL) else { return }
         do {
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
@@ -153,7 +106,9 @@ final class VocabularyStore {
             logger.info("Loaded \(self.terms.count) vocabulary terms")
         } catch {
             logger.error("Failed to load vocabulary: \(error)")
-            seedDefaults()
+            let aside = Self.fileURL.appendingPathExtension("unreadable")
+            try? FileManager.default.removeItem(at: aside)
+            try? FileManager.default.moveItem(at: Self.fileURL, to: aside)
         }
     }
 
@@ -170,26 +125,5 @@ final class VocabularyStore {
                 logger.error("Failed to save vocabulary: \(error)")
             }
         }
-    }
-
-    private func seedDefaults() {
-        let defaults = [
-            "ListenWise", "SwiftUI", "Xcode",
-            "Claude", "Karpathy",
-        ]
-        for term in defaults {
-            terms.append(VocabularyTerm(term: term))
-        }
-        save()
-    }
-
-    private static func countOccurrences(of needle: String, in haystack: String) -> Int {
-        var count = 0
-        var searchStart = haystack.startIndex
-        while let range = haystack.range(of: needle, range: searchStart..<haystack.endIndex) {
-            count += 1
-            searchStart = range.upperBound
-        }
-        return count
     }
 }

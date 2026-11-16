@@ -43,9 +43,9 @@ extension VoiceInputManager {
         return model
     }
 
-    /// Transcribe with Qwen3-ASR. The vocabulary goes in as context: the
-    /// model leans toward those spellings while it listens (measured:
-    /// mixed-in terms 18/28 → 28/28, docs/eval-2026-10-09.md).
+    /// Transcribe with Qwen3-ASR. The recently used vocabulary goes in as
+    /// context: the model leans toward those spellings while it listens
+    /// (measured: mixed-in terms 18/28 → 28/28, docs/eval-2026-10-09.md).
     func transcribeWithQwen3(
         at url: URL,
         engine: VoiceInputEngineChoice,
@@ -63,12 +63,13 @@ extension VoiceInputManager {
             logger.info("No speech in \(String(format: "%.2f", audioSeconds), privacy: .public) s — not recognized")
             return ""
         }
-        let context = Self.recognitionContext()
+        let contextTerms = VocabularyStore.shared.recognitionTerms
         let heard = try await QwenSpeech.transcribe(model, samples: samples, rate: 16000,
-                                                    language: language.qwen3Hint, context: context) ?? ""
+                                                    language: language.qwen3Hint,
+                                                    context: Self.recognitionContext(contextTerms)) ?? ""
         // The model sometimes reads its context back instead of the speech (10/20: a 2.3 s clip came back as the
         // whole vocabulary and was typed into the app).
-        let text = Self.echoesContext(heard) ? "" : heard
+        let text = Self.echoesContext(heard, terms: contextTerms) ? "" : heard
         if text.isEmpty, !heard.isEmpty { logger.warning("Recognition read the vocabulary back — dropped") }
         // Capture gap: how much of the time the user held the key isn't in
         // the file — a slow microphone start eats the first words.
@@ -90,12 +91,12 @@ extension VoiceInputManager {
     }
 
     /// The vocabulary as Qwen3-ASR's context: a short list works best (a
-    /// long one is slower and no more accurate).
-    static let recognitionContextLimit = 60
+    /// long one is slower and no more accurate), so only the most recently
+    /// used terms (`VocabularyMatch.recognitionTerms`).
+    static let recognitionContextLimit = VocabularyMatch.recognitionLimit
 
     /// Whether `text` is the vocabulary read back: four or more of its terms, and they make up most of the text.
-    static func echoesContext(_ text: String, terms given: [String]? = nil) -> Bool {
-        let terms = given ?? VocabularyStore.shared.enabledTerms.map(\.term)
+    static func echoesContext(_ text: String, terms: [String]) -> Bool {
         let found = terms.filter { !$0.isEmpty && text.localizedCaseInsensitiveContains($0) }
         guard found.count >= 4 else { return false }
         let covered = found.reduce(0) { $0 + $1.count }
@@ -103,9 +104,8 @@ extension VoiceInputManager {
         return Double(covered) >= Double(letters) * 0.6
     }
 
-    static func recognitionContext() -> String? {
-        let terms = VocabularyStore.shared.enabledTerms.map(\.term).prefix(recognitionContextLimit)
-        return terms.isEmpty ? nil : "Vocabulary: " + terms.joined(separator: ", ")
+    static func recognitionContext(_ terms: [String]) -> String? {
+        terms.isEmpty ? nil : "Vocabulary: " + terms.joined(separator: ", ")
     }
 
     /// Fallback: transcribe with Apple Speech using the selected
