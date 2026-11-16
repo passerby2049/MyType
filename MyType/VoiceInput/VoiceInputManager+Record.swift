@@ -84,6 +84,7 @@ extension VoiceInputManager {
     func saveHistoryRecordIfNeeded(_ record: VoiceInputRecord) {
         if VoiceInputStore.isHistoryEnabled {
             VoiceInputStore.shared.add(record)
+            MyVoice.dictated(VoiceInputStore.audioDirectory.appending(path: record.audioFileName), at: record.createdAt)
         } else {
             let audioURL = VoiceInputStore.audioDirectory.appending(path: record.audioFileName)
             try? FileManager.default.removeItem(at: audioURL)

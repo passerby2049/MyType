@@ -42,6 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setupStatusItem()
         VoiceInputManager.shared.activate()
         VoiceLog.shared.start()
+        MyVoice.start(history: VoiceInputStore.shared.records)
         NotificationCenter.default.addObserver(
             self, selector: #selector(openHistory),
             name: .openHistory, object: nil
