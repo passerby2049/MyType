@@ -90,8 +90,6 @@ final class VoiceInputPanel {
 
     @MainActor
     func updateContent() {
-        // SwiftUI binding handles updates automatically
-        // via @Observable
     }
 
     /// The screen the user is currently working on — i.e. the one that

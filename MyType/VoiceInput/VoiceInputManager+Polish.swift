@@ -74,7 +74,6 @@ private final class PolishSession {
         } else if queuedAccept {
             finish(.accept(text))
         }
-        // Else: keep panel open, wait for user.
     }
 
     func llmFailed() {

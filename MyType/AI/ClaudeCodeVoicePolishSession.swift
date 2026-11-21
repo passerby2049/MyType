@@ -187,7 +187,6 @@ actor ClaudeCodeVoicePolishSession {
             throw ClaudeCodeError.stdoutClosed
         }
 
-        // Build envelope and write in one shot.
         let envelope: [String: Any] = [
             "type": "user",
             "message": ["role": "user", "content": text],

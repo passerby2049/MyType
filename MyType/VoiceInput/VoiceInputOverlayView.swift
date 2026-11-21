@@ -81,7 +81,6 @@ struct VoiceInputOverlayView: View {
         .opacity(isVisible && !exiting ? 1 : 0)
         .scaleEffect(isVisible && !exiting ? 1 : (state == .done && delivered ? 0.9 : 0.88))
         .animation(shellAnimation, value: state)
-        // Match the NSPanel content size
         .frame(width: VoiceInputPanel.contentSize.width, height: VoiceInputPanel.contentSize.height)
         .onChange(of: manager.state) { oldState, newState in
             stateChanged(from: oldState, to: newState)

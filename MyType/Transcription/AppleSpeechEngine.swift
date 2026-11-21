@@ -70,7 +70,6 @@ final class AppleSpeechEngine {
                         modules: [transcriber]
                     )
 
-                    // Start result streaming task
                     let resultTask = Task {
                         for try await case let result
                             in transcriber.results {
@@ -99,13 +98,11 @@ final class AppleSpeechEngine {
                             .cancelAndFinishNow()
                     }
 
-                    // Clean up temp file if we extracted audio
                     if audioURL != url {
                         try? FileManager.default
                             .removeItem(at: audioURL)
                     }
 
-                    // Wait for all results
                     _ = try? await resultTask.value
                     continuation.finish()
                 } catch {

@@ -16,7 +16,6 @@ private let logger = Logger(
     category: "GlobalHotkeyMonitor"
 )
 
-/// The fn/Globe key's virtual key code on macOS.
 private let kFnKeyCode: Int = 63
 /// Right Control: the same tap-to-toggle as fn, for keyboards whose fn
 /// never reaches the Mac (most third-party ones handle fn in firmware).
@@ -154,7 +153,6 @@ final class GlobalHotkeyMonitor {
         isMonitoring = true
     }
 
-    /// Forget which keys are held.
     nonisolated private func clearKeyState() {
         fnIsDown = false
         otherKeyDuringFn = false

@@ -59,7 +59,6 @@ enum LLMRewriter {
         return UserDefaults.standard.bool(forKey: lightPolishKey) ? .light : .strict
     }
 
-    /// Back-compat shim used by surfaces that haven't been updated yet.
     static var lightPolishEnabled: Bool { polishMode != .strict }
 
     static var resolvedEffort: String {
@@ -217,7 +216,6 @@ enum LLMRewriter {
     private static func shouldSkipReason(for text: String, mode: PolishMode) -> String? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        // Empty or single character — nothing to fix.
         if trimmed.count < 2 {
             return "too short"
         }

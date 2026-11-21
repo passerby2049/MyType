@@ -141,7 +141,6 @@ final class VoiceInputManager {
     }
 
     private func loadSoundEffects() {
-        // Use system sounds
         // Use the same pleasant "Glass" tone for both start and end,
         // so pressing fn gives the same affordance as finishing.
         startSound = NSSound(named: "Glass")
@@ -247,7 +246,6 @@ final class VoiceInputManager {
         let conversationTask = readConversation()
 
         do {
-            // Step 1: Transcribe using the configured engine
             deliveryStatus = nil
             state = .transcribing
             updateOverlay()
@@ -262,7 +260,6 @@ final class VoiceInputManager {
                 return
             }
 
-            // Step 2: Post-process (DictationOptimizer)
             let optimizedText = DictationOptimizer.optimize(rawText)
             try Task.checkCancellation()
 
@@ -305,7 +302,6 @@ final class VoiceInputManager {
                 try Task.checkCancellation()
 
                 if let polished = polishResult {
-                    // LLM finished in time
                     let wasRewritten = polished != optimizedText
                     logger.info("LLM polish OK in \(String(format: "%.1f", llmTime))s — wasRewritten=\(wasRewritten, privacy: .public)")
 
@@ -433,7 +429,6 @@ final class VoiceInputManager {
                 saveHistoryRecordIfNeeded(record)
             }
 
-            // Done!
             clearCurrentSessionAfterSuccess()
             state = .done
             hotkeyMonitor.shouldInterceptEscape = false

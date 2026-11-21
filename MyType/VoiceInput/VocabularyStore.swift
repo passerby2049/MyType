@@ -43,7 +43,6 @@ final class VocabularyStore {
         let trimmed = term.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
 
-        // Avoid duplicates
         if terms.contains(where: {
             $0.term.lowercased() == trimmed.lowercased()
         }) { return }

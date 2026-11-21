@@ -19,10 +19,8 @@ extension VoiceInputManager {
     func prewarm() async {
         let start = Date()
 
-        // 1. Pre-warm STT engine
         await prewarmSTT()
 
-        // 2. Pre-warm Claude Code session (if configured)
         await prewarmLLMSession()
 
         let elapsed = Date().timeIntervalSince(start)

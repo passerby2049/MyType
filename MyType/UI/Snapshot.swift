@@ -78,7 +78,6 @@ enum Snapshot {
             try? rep.representation(using: .png, properties: [:])?.write(to: url.appendingPathComponent("overlay-cards.png"))
         }
 
-        // The menu bar menu, as text.
         let menu = NSMenu()
         let controller = StatusMenuController()
         controller.menuNeedsUpdate(menu)

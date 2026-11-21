@@ -11,10 +11,8 @@ enum DictationOptimizer {
     static func optimize(_ text: String) -> String {
         var result = text
 
-        // Step 1: Normalize whitespace
         result = normalizeWhitespace(result)
 
-        // Step 2: Remove trailing punctuation on short phrases
         result = removeTrailingPunctuationIfShort(result)
 
         return result
@@ -31,13 +29,11 @@ enum DictationOptimizer {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count <= 80 else { return text }
 
-        // Check if it's multi-sentence (contains sentence enders mid-text)
         let sentenceEnders: Set<Character> = [".", "!", "?", "。", "！", "？"]
         let body = trimmed.dropLast()
         let hasMidSentenceEnder = body.contains(where: { sentenceEnders.contains($0) })
         if hasMidSentenceEnder { return text }
 
-        // Remove trailing sentence punctuation
         if let lastChar = trimmed.last, sentenceEnders.contains(lastChar) {
             return String(trimmed.dropLast())
         }
@@ -49,14 +45,12 @@ enum DictationOptimizer {
 
     /// Remove excess whitespace while preserving meaningful newlines.
     private static func normalizeWhitespace(_ text: String) -> String {
-        // Replace multiple spaces with single space
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
         let cleaned = lines.map { line -> String in
             let parts = line.split(separator: " ", omittingEmptySubsequences: true)
             return parts.joined(separator: " ")
         }
 
-        // Remove consecutive empty lines (keep at most one)
         var result: [String] = []
         var lastWasEmpty = false
         for line in cleaned {

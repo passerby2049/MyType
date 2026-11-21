@@ -98,7 +98,6 @@ final class VoiceInputStore {
     func delete(_ id: UUID) {
         guard let index = records.firstIndex(where: { $0.id == id }) else { return }
         let record = records[index]
-        // Remove audio file
         let audioURL = Self.audioDirectory.appending(path: record.audioFileName)
         try? FileManager.default.removeItem(at: audioURL)
         records.remove(at: index)

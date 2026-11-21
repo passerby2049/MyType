@@ -36,7 +36,6 @@ extension VoiceInputManager {
             withIntermediateDirectories: true
         )
 
-        // Configure recorder for AAC/M4A
         let settings: [String: Any] = [
             AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
             AVSampleRateKey: 44100,
@@ -60,7 +59,6 @@ extension VoiceInputManager {
             // until the recording ends — gives the user a quick way out.
             hotkeyMonitor.shouldInterceptEscape = true
 
-            // Play start sound with slight delay
             Task {
                 try? await Task.sleep(for: .milliseconds(60))
                 if self.soundEffectsEnabled {
@@ -68,7 +66,6 @@ extension VoiceInputManager {
                 }
             }
 
-            // Show overlay
             showOverlay()
 
             // Have the polish session up before the user stops speaking.
@@ -81,7 +78,6 @@ extension VoiceInputManager {
                 Task.detached(priority: .utility) { ConversationContext.prepare(pid: pid) }
             }
 
-            // Start level monitoring
             startLevelMonitor()
 
             logger.info("Started recording: \(id)")
@@ -117,7 +113,6 @@ extension VoiceInputManager {
 
         let duration = Date.now.timeIntervalSince(startTime)
 
-        // Check minimum duration
         if duration < minimumRecordingDuration {
             logger.info("Recording too short (\(duration)s), cancelling")
             cancelRecording()
@@ -134,7 +129,6 @@ extension VoiceInputManager {
             logger.info("Meter: gate \(gate, format: .fixed(precision: 1)) dB, \(silent)% of \(self.levelHistory.count) samples below it, \(pinned)% at the top; room's quiet tenth \(heard, privacy: .public) dB → next gate \(self.levelMeter.gate, format: .fixed(precision: 1))")
         }
 
-        // Play done sound
         if soundEffectsEnabled {
             doneSound?.play()
         }
