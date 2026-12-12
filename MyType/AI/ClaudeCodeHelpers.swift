@@ -41,7 +41,7 @@ enum ClaudeCodeError: LocalizedError {
 /// Parsed event from `--output-format stream-json`.
 enum ClaudeStreamEvent {
     case text(String)
-    case result(isError: Bool, errorMessage: String?, apiMs: Int, inputTokens: Int, outputTokens: Int)
+    case result(isError: Bool, errorMessage: String?)
 }
 
 /// Parse one stream-json line into a typed event, or nil for
@@ -67,14 +67,7 @@ func parseClaudeStreamLine(_ line: String) -> ClaudeStreamEvent? {
     case "result":
         let isError = (json["is_error"] as? Bool) ?? false
         let errorMsg = (json["error"] as? String) ?? (json["result"] as? String)
-        let usage = json["usage"] as? [String: Any]
-        return .result(
-            isError: isError,
-            errorMessage: isError ? errorMsg : nil,
-            apiMs: json["duration_api_ms"] as? Int ?? 0,
-            inputTokens: usage?["input_tokens"] as? Int ?? 0,
-            outputTokens: usage?["output_tokens"] as? Int ?? 0
-        )
+        return .result(isError: isError, errorMessage: isError ? errorMsg : nil)
 
     default:
         return nil

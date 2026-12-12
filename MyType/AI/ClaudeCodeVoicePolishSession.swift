@@ -202,7 +202,7 @@ actor ClaudeCodeVoicePolishSession {
             switch event {
             case .text(let t):
                 collected += t
-            case .result(let isError, let errorMsg, _, _, _):
+            case .result(let isError, let errorMsg):
                 if generation == turnGeneration { stdoutIterator = iterator }
                 if isError {
                     throw ClaudeCodeError.apiError(errorMsg ?? "claude returned is_error")
