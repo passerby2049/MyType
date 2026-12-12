@@ -79,11 +79,10 @@ final class PolishPreviewPanel {
     // MARK: - Public API
 
     func showLoading(anchorAXRect: CGRect?) {
-        let panel = ensurePanel()
+        let panel = self.panel ?? makePanel()
         lastAnchorAXRect = anchorAXRect
         model.state = .loading
-        let size = measureCardSize()
-        applyFrame(panel, contentSize: size, anchorAXRect: anchorAXRect)
+        layOut(panel, animate: false)
         if !panel.isVisible || panel.alphaValue < 0.99 || fade.hiding {
             fade.show(panel, duration: 0.18)
         }
@@ -93,18 +92,9 @@ final class PolishPreviewPanel {
         guard let panel else { return }
         if let r = anchorAXRect { lastAnchorAXRect = r }
         model.state = .content(text, original: original, footnote: footnote)
-
-        // Defer measurement so SwiftUI applies the new state before we
-        // ask for its fitting size.
+        // Measure once SwiftUI has applied the new state.
         DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            let size = self.measureCardSize()
-            self.applyFrame(
-                panel,
-                contentSize: size,
-                anchorAXRect: self.lastAnchorAXRect,
-                animate: true
-            )
+            self?.layOut(panel, animate: true)
         }
     }
 
@@ -113,88 +103,45 @@ final class PolishPreviewPanel {
         fade.hide(panel, duration: 0.16)
     }
 
-    // MARK: - Panel construction
+    // MARK: - Panel
 
-    private func ensurePanel() -> NSPanel {
-        if let panel { return panel }
-
-        let p = PolishPreviewWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 48))
-
+    private func makePanel() -> NSPanel {
+        let panel = PolishPreviewWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 48))
         let host = NSHostingView(rootView: PolishPreviewView(model: model))
         host.frame = NSRect(x: 0, y: 0, width: 200, height: 48)
         host.autoresizingMask = [.width, .height]
-        p.contentView = host
-
-        panel = p
+        panel.contentView = host
+        self.panel = panel
         hostingView = host
-        return p
+        return panel
     }
 
-    // MARK: - Sizing
-
-    /// Ask the SwiftUI hosting view what size it wants. Width-constrain
-    /// the host first so SwiftUI's `frame(maxWidth:)` can engage; the
-    /// returned fittingSize is the natural size for the current state.
-    private func measureCardSize() -> NSSize {
-        guard let host = hostingView else { return NSSize(width: 200, height: 48) }
-        host.frame = NSRect(x: 0, y: 0, width: measurementWidth, height: 10_000)
-        host.layoutSubtreeIfNeeded()
-        let s = host.fittingSize
-        return NSSize(width: ceil(s.width), height: ceil(s.height))
-    }
-
-    // MARK: - Positioning
-
-    private func applyFrame(
-        _ panel: NSPanel,
-        contentSize: CGSize,
-        anchorAXRect: CGRect?,
-        animate: Bool = false
-    ) {
-        let frame = computeFrame(contentSize: contentSize, anchorAXRect: anchorAXRect)
-        panel.setFrame(frame, display: true, animate: animate)
-    }
-
-    private func computeFrame(
-        contentSize: CGSize,
-        anchorAXRect: CGRect?
-    ) -> NSRect {
-        let screen = NSScreen.underMouse ?? NSScreen()
-        let screenFrame = screen.frame
-
-        let cardW = contentSize.width
-        let cardH = contentSize.height
-
-        var x = screenFrame.midX - cardW / 2
-        var y = screenFrame.midY - cardH / 2
-
-        if let axRect = anchorAXRect, !axRect.isEmpty,
-           let nsSelection = nsRect(fromAXRect: axRect) {
-            x = nsSelection.midX - cardW / 2
-            let candidateY = nsSelection.maxY + selectionGap
-            if candidateY + cardH > screenFrame.maxY - 4 {
-                y = nsSelection.minY - selectionGap - cardH
-            } else {
-                y = candidateY
-            }
+    /// Size the card to what the SwiftUI view wants (the host is widened
+    /// first so its `frame(maxWidth:)` engages) and put it just above the
+    /// selection — below it when there's no room above — or in the middle
+    /// of the screen without one; always 8 pt inside the screen.
+    private func layOut(_ panel: NSPanel, animate: Bool) {
+        var size = NSSize(width: 200, height: 48)
+        if let host = hostingView {
+            host.frame = NSRect(x: 0, y: 0, width: measurementWidth, height: 10_000)
+            host.layoutSubtreeIfNeeded()
+            let fitting = host.fittingSize
+            size = NSSize(width: ceil(fitting.width), height: ceil(fitting.height))
         }
-
+        let screenFrame = (NSScreen.underMouse ?? NSScreen()).frame
+        var x = screenFrame.midX - size.width / 2
+        var y = screenFrame.midY - size.height / 2
+        if let axRect = lastAnchorAXRect, !axRect.isEmpty, let primary = NSScreen.screens.first {
+            // AX rects are top-left based on the primary screen.
+            let selection = NSRect(x: axRect.origin.x, y: primary.frame.height - axRect.maxY,
+                                   width: axRect.width, height: axRect.height)
+            x = selection.midX - size.width / 2
+            let above = selection.maxY + selectionGap
+            y = above + size.height > screenFrame.maxY - 4 ? selection.minY - selectionGap - size.height : above
+        }
         let inset: CGFloat = 8
-        x = max(screenFrame.minX + inset, min(x, screenFrame.maxX - cardW - inset))
-        y = max(screenFrame.minY + inset, min(y, screenFrame.maxY - cardH - inset))
-
-        return NSRect(x: x, y: y, width: cardW, height: cardH)
+        x = max(screenFrame.minX + inset, min(x, screenFrame.maxX - size.width - inset))
+        y = max(screenFrame.minY + inset, min(y, screenFrame.maxY - size.height - inset))
+        panel.setFrame(NSRect(x: x, y: y, width: size.width, height: size.height), display: true, animate: animate)
     }
-
-    private func nsRect(fromAXRect axRect: CGRect) -> NSRect? {
-        guard let primary = NSScreen.screens.first else { return nil }
-        let primaryHeight = primary.frame.height
-        return NSRect(
-            x: axRect.origin.x,
-            y: primaryHeight - axRect.maxY,
-            width: axRect.width,
-            height: axRect.height
-        )
-    }
-
 }
