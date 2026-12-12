@@ -41,7 +41,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             menu.addItem(.sectionHeader(title: "刚才（点一下复制，按住 ⌥ 再键入）"))
             for (index, record) in recent.enumerated() {
                 let time = record.createdAt.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute())
-                let text = snippet(record.text.isEmpty ? record.rawTranscript : record.text)
+                let text = snippet(record.shownText)
                 let copy = NSMenuItem(title: "", action: #selector(copyRecent(_:)), keyEquivalent: "")
                 copy.attributedTitle = recentTitle(time: time, text: text, problem: record.hasProblem)
                 copy.target = self
@@ -92,9 +92,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         let today = VoiceInputStore.shared.records.filter { $0.createdAt >= start }
         guard !today.isEmpty else { return nil }
         let chars = today.reduce(0) { $0 + $1.text.count }
-        let saved = today.reduce(0.0) { acc, r in
-            acc + Double(r.text.count) / TypingSpeed.charsPerMinute(for: LanguageKey(locale: r.language).raw) * 60 - r.duration
-        }
+        let saved = today.reduce(0) { $0 + $1.savedSeconds }
         var parts = ["今天 \(chars.formatted()) 字"]
         if saved >= 60 { parts.append("省下 \(Int(saved / 60)) 分钟") }
         let latencies = today.compactMap(\.totalLatency).sorted()

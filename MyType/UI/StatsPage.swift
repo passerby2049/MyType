@@ -367,9 +367,6 @@ private struct StatsModel {
         dayCount = (cal.dateComponents([.day], from: first, to: today).day ?? 0) + 1
         records = all.filter { $0.createdAt >= first }
 
-        func saved(_ r: VoiceInputRecord) -> TimeInterval {
-            Double(r.text.count) / TypingSpeed.charsPerMinute(for: LanguageKey(locale: r.language).raw) * 60 - r.duration
-        }
         func percentile(_ values: [Double], _ p: Double) -> Double? {
             guard !values.isEmpty else { return nil }
             let sorted = values.sorted()
@@ -383,7 +380,7 @@ private struct StatsModel {
             let rs = byDay[date] ?? []
             var d = DayStats(date: date)
             d.chars = rs.reduce(0) { $0 + $1.text.count }
-            d.savedSeconds = rs.reduce(0) { $0 + saved($1) }
+            d.savedSeconds = rs.reduce(0) { $0 + $1.savedSeconds }
             let lat = rs.compactMap(\.totalLatency)
             d.p50 = percentile(lat, 0.5)
             d.p90 = lat.count >= 4 ? percentile(lat, 0.9) : nil
@@ -396,7 +393,7 @@ private struct StatsModel {
 
         totalChars = records.reduce(0) { $0 + $1.text.count }
         totalDuration = records.reduce(0) { $0 + $1.duration }
-        savedSeconds = max(records.reduce(0) { $0 + saved($1) }, 0)
+        savedSeconds = max(records.reduce(0) { $0 + $1.savedSeconds }, 0)
         let typing = savedSeconds + totalDuration
         speedup = totalDuration > 0 ? typing / totalDuration : 0
 

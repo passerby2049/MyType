@@ -56,7 +56,7 @@ extension VoiceInputManager {
             let front = NSWorkspace.shared.frontmostApplication
             let ours = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier
             _ = await TextInjector.inject(
-                record.text.isEmpty ? record.rawTranscript : record.text,
+                record.shownText,
                 targetPID: ours ? nil : front?.processIdentifier,
                 targetName: ours ? nil : front?.localizedName
             )
