@@ -103,15 +103,7 @@ enum TextInjector {
         }
 
         let source = CGEventSource(stateID: .combinedSessionState)
-
-        // Clear any held modifiers (e.g. fn / option from the hotkey) so
-        // they don't get interpreted as part of the synthetic typing.
-        if let flagsClear = CGEvent(source: source) {
-            flagsClear.type = .flagsChanged
-            flagsClear.flags = []
-            flagsClear.post(tap: .cghidEventTap)
-        }
-
+        clearHeldModifiers(source: source)
         for chunk in unicodeChunks(text) {
             guard postChunk(chunk, source: source) else {
                 return false
@@ -119,6 +111,15 @@ enum TextInjector {
         }
 
         return true
+    }
+
+    /// Clear any held modifiers (e.g. fn / option from the hotkey) so they
+    /// don't become part of the synthetic events that follow.
+    static func clearHeldModifiers(source: CGEventSource?) {
+        guard let flagsClear = CGEvent(source: source) else { return }
+        flagsClear.type = .flagsChanged
+        flagsClear.flags = []
+        flagsClear.post(tap: .cghidEventTap)
     }
 
     /// Split into chunks of at most `maxUnicodeChunk` UTF-16 code units

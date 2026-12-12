@@ -295,15 +295,8 @@ extension VoiceInputManager {
 
     private func postModifierShortcut(keyCode: CGKeyCode) {
         let source = CGEventSource(stateID: .combinedSessionState)
-
-        // Clear any held modifiers (the user may still be holding fn at
-        // this point) so the synthetic Cmd is the only flag the target
-        // sees.
-        if let flagsClear = CGEvent(source: source) {
-            flagsClear.type = .flagsChanged
-            flagsClear.flags = []
-            flagsClear.post(tap: .cghidEventTap)
-        }
+        // The user may still be holding fn: the synthetic Cmd is the only flag the target sees.
+        TextInjector.clearHeldModifiers(source: source)
 
         guard let down = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true),
               let up = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: false)
