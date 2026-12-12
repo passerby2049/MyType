@@ -15,18 +15,10 @@ enum Theme {
     static let sidebar = dynamic(light: 0xECEBE8, dark: 0x262627)
     static let card = dynamic(light: 0xFFFFFF, dark: 0x2B2B2D)
     static let card2 = dynamic(light: 0xF8F7F5, dark: 0x323234)
-    static let line = Color(nsColor: NSColor(name: nil) { appearance in
-        appearance.isDark ? NSColor.white.withAlphaComponent(0.08) : NSColor.black.withAlphaComponent(0.07)
-    })
-    static let line2 = Color(nsColor: NSColor(name: nil) { appearance in
-        appearance.isDark ? NSColor.white.withAlphaComponent(0.13) : NSColor.black.withAlphaComponent(0.12)
-    })
-    static let hover = Color(nsColor: NSColor(name: nil) { appearance in
-        appearance.isDark ? NSColor.white.withAlphaComponent(0.05) : NSColor.black.withAlphaComponent(0.04)
-    })
-    static let selection = Color(nsColor: NSColor(name: nil) { appearance in
-        appearance.isDark ? NSColor.white.withAlphaComponent(0.08) : NSColor.black.withAlphaComponent(0.065)
-    })
+    static let line = overlay(dark: 0.08, light: 0.07)
+    static let line2 = overlay(dark: 0.13, light: 0.12)
+    static let hover = overlay(dark: 0.05, light: 0.04)
+    static let selection = overlay(dark: 0.08, light: 0.065)
 
     /// The one accent — the overlay's amber. Used for the selected page,
     /// primary buttons, the option in use and progress; nothing else.
@@ -56,6 +48,13 @@ enum Theme {
     private static func dynamic(light: UInt32, dark: UInt32) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
             NSColor(hex: appearance.isDark ? dark : light)
+        })
+    }
+
+    /// White at `dark` opacity in dark mode, black at `light` in light mode.
+    private static func overlay(dark: CGFloat, light: CGFloat) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            appearance.isDark ? NSColor.white.withAlphaComponent(dark) : NSColor.black.withAlphaComponent(light)
         })
     }
 }
