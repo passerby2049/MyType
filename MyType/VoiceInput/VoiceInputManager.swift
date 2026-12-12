@@ -42,9 +42,6 @@ enum VoiceInputState: Equatable {
     }
 }
 
-// VoiceInputEngineChoice + VoiceInputLanguage live in
-// VoiceInputTypes.swift.
-
 @MainActor @Observable
 final class VoiceInputManager {
     static let shared = VoiceInputManager()
@@ -79,8 +76,6 @@ final class VoiceInputManager {
     var levelTimer: Task<Void, Never>?
     var processingTask: Task<Void, Never>?
     private var overlayPanel: VoiceInputPanel?
-    /// This round's polish missed the timeout (raw text typed).
-    @ObservationIgnored private var polishTimedOutThisRound = false
 
     /// Target app captured at recording start. We snapshot it BEFORE the
     /// user can interact with the overlay so clicks on the buttons don't
@@ -215,13 +210,11 @@ final class VoiceInputManager {
     }
 
     /// The card above the pill when the text didn't end up typed as polished.
-    private func showDeliveryProblem(_ status: VoiceInputInsertStatus, text: String) {
-        let timedOut = polishTimedOutThisRound
-        polishTimedOutThisRound = false
+    private func showDeliveryProblem(_ status: VoiceInputInsertStatus, text: String, polishTimedOut: Bool) {
         switch status {
         case .copiedFallback: ProblemCard.shared.show(.copied)
         case .failed: ProblemCard.shared.show(.insertFailed(text))
-        case .inserted: if timedOut { ProblemCard.shared.show(.polishTimeout) }
+        case .inserted: if polishTimedOut { ProblemCard.shared.show(.polishTimeout) }
         }
     }
 
@@ -243,7 +236,9 @@ final class VoiceInputManager {
             return
         }
 
-        let conversationTask = readConversation()
+        // The conversation the dictation goes into, read alongside recognition.
+        let pid = capturedTargetPID
+        let conversationTask = Task.detached(priority: .userInitiated) { ConversationContext.read(pid: pid) }
 
         do {
             deliveryStatus = nil
@@ -263,29 +258,31 @@ final class VoiceInputManager {
             let optimizedText = DictationOptimizer.optimize(rawText)
             try Task.checkCancellation()
 
-            // Step 3: Optional LLM polish — with timeout fallback.
-            // If LLM takes longer than 10s, inject the raw STT text first
-            // so the user isn't blocked. LLM result updates history later.
-            let llmEnabled = LLMRewriter.isEnabled
-            let model = llmEnabled ? LLMRewriter.resolvedModel : nil
-            let mode: LLMRewriter.PolishMode? = llmEnabled ? LLMRewriter.polishMode : nil
-            let lightPolish = mode.map { $0 != .strict }
-            let polishModeRaw = mode?.rawValue
+            // Optional LLM polish. If it isn't back within 10 s, the raw text
+            // is typed; the polish still lands in the history when it comes.
+            let model = LLMRewriter.isEnabled ? LLMRewriter.resolvedModel : nil
+            let mode = model == nil ? nil : LLMRewriter.polishMode
             let vocabTerms = VocabularyStore.shared.enabledTerms
-            logger.info("LLM polish enabled? \(llmEnabled, privacy: .public)")
+            logger.info("LLM polish enabled? \(model != nil, privacy: .public)")
 
-            if llmEnabled, let model {
+            var polished: String?
+            var llmTime: TimeInterval?
+            var conversation: ConversationContext.Context?
+            var late: (task: Task<String, Error>, startedAt: Date)?
+            if let model {
                 state = .polishing
                 updateOverlay()
                 logger.info("LLM polish using model: \(model, privacy: .public)")
-                let conversation = await conversationIfReady(conversationTask)
-                let llmStart = Date()
+                // The conversation only if it's read by the time recognition is
+                // done (it takes a few ms; recognition ~0.7 s): it adds no wait.
+                conversation = await Self.first(within: .milliseconds(50), onTimeout: {
+                    logger.warning("Conversation not read in time — polishing without it")
+                }) { await conversationTask.value }
+                let start = Date()
 
-                // Race: LLM polish vs a 10 s timeout. If the LLM is slow
-                // (thinking, network, a stuck session), inject raw text first.
                 // Was 60 s; since the 10/09 engine change 175 polishes took
                 // p50 2.0 s, p99 5.9 s, max 6.6 s (a cold Opus session).
-                let llmTask = Task {
+                let llmTask = Task { [conversation, capturedTargetName] in
                     try await LLMRewriter.rewrite(
                         rawText: optimizedText,
                         language: VoiceInputLanguage.current,
@@ -295,141 +292,56 @@ final class VoiceInputManager {
                         conversation: conversation?.text
                     )
                 }
-
-                let polishResult = await Self.value(of: llmTask, within: 10)
-
-                let llmTime = Date().timeIntervalSince(llmStart)
+                polished = await Self.first(within: .seconds(10)) { try? await llmTask.value }
+                llmTime = Date().timeIntervalSince(start)
                 try Task.checkCancellation()
 
-                if let polished = polishResult {
-                    let wasRewritten = polished != optimizedText
-                    logger.info("LLM polish OK in \(String(format: "%.1f", llmTime))s — wasRewritten=\(wasRewritten, privacy: .public)")
-
-                    state = .inserting
-                    updateOverlay()
-                    let insertStart = Date()
-                    let injection = await TextInjector.inject(
-                        polished,
-                        targetPID: capturedTargetPID,
-                        targetName: capturedTargetName
-                    )
-                    deliveryStatus = injection.status
-                    showDeliveryProblem(injection.status, text: injection.typedText)
-                    logTiming(stoppedAt: stoppedAt, stt: sttTime, polish: llmTime)
-                    let vocabularyHitCount = VocabularyStore.shared.recordHits(in: polished)
-                    var record = VoiceInputRecord(
-                        id: id, text: polished, rawTranscript: rawText,
-                        audioFileName: VoiceInputStore.newAudioFileName(id: id),
-                        language: VoiceInputLanguage.current.resolved(for: rawText).localeIdentifier, duration: recordingDuration,
-                        targetApp: injection.targetApp, insertStatus: injection.status,
-                        errorCode: errorCode(insertStatus: injection.status),
-                        vocabularyHitCount: vocabularyHitCount,
-                        wasRewritten: wasRewritten, lightPolished: lightPolish, polishMode: polishModeRaw,
-                        transcriptionTime: sttTime, llmPolishTime: llmTime,
-                        llmModel: model
-                    )
-                    record.insertTime = injection.finishedAt.timeIntervalSince(insertStart)
-                    record.polishCold = LLMRewriter.lastPolishCold
-                    record.contextSession = conversation?.session
-                    saveHistoryRecordIfNeeded(record)
-                    if injection.status == .inserted {
-                        MisreadCoach.shared.consider(id: id, raw: rawText, polished: polished, conversation: conversation?.text, typedAt: injection.finishedAt)
-                    }
+                if let polished {
+                    logger.info("LLM polish OK in \(String(format: "%.1f", llmTime ?? 0))s — wasRewritten=\(polished != optimizedText, privacy: .public)")
                 } else {
-                    // Timeout (or LLM errored): inject raw text now. Keep
-                    // awaiting the LLM in the background — when/if it
-                    // returns, update history so the polished version
-                    // isn't lost just because we missed the 10s window.
                     logger.warning("LLM polish didn't return within 10s — injecting raw text first")
-                    polishTimedOutThisRound = true
-
-                    state = .inserting
-                    updateOverlay()
-                    let insertStart = Date()
-                    let injection = await TextInjector.inject(
-                        optimizedText,
-                        targetPID: capturedTargetPID,
-                        targetName: capturedTargetName
-                    )
-                    deliveryStatus = injection.status
-                    showDeliveryProblem(injection.status, text: injection.typedText)
-                    logTiming(stoppedAt: stoppedAt, stt: sttTime, polish: llmTime)
-                    let vocabularyHitCount = VocabularyStore.shared.recordHits(in: optimizedText)
-                    var record = VoiceInputRecord(
-                        id: id, text: optimizedText, rawTranscript: rawText,
-                        audioFileName: VoiceInputStore.newAudioFileName(id: id),
-                        language: VoiceInputLanguage.current.resolved(for: rawText).localeIdentifier, duration: recordingDuration,
-                        targetApp: injection.targetApp, insertStatus: injection.status,
-                        errorCode: errorCode(insertStatus: injection.status, polishTimedOut: true),
-                        vocabularyHitCount: vocabularyHitCount,
-                        wasRewritten: false, lightPolished: lightPolish, polishMode: polishModeRaw,
-                        transcriptionTime: sttTime, llmPolishTime: llmTime,
-                        llmModel: model
-                    )
-                    record.insertTime = injection.finishedAt.timeIntervalSince(insertStart)
-                    record.polishCold = LLMRewriter.lastPolishCold
-                    record.contextSession = conversation?.session
-                saveHistoryRecordIfNeeded(record)
-
-                    if VoiceInputStore.isHistoryEnabled {
-                        Task { [logger] in
-                            do {
-                                let polished = try await llmTask.value
-                                let totalTime = Date().timeIntervalSince(llmStart)
-                                let wasRewritten = polished != optimizedText
-                                logger.info("LLM polish late result in \(String(format: "%.1f", totalTime))s — updating history")
-                                if wasRewritten { ProblemCard.shared.polishArrived(polished) }
-                                VoiceInputStore.shared.update(id) { rec in
-                                    rec.text = polished
-                                    rec.wasRewritten = wasRewritten
-                                    rec.llmPolishTime = totalTime
-                                }
-                            } catch is CancellationError {
-                                // Parent was cancelled — the raw-text record is
-                                // already saved; nothing more to do.
-                            } catch {
-                                let totalTime = Date().timeIntervalSince(llmStart)
-                                logger.error("LLM polish failed after \(String(format: "%.1f", totalTime))s: \(error.localizedDescription, privacy: .public)")
-                                VoiceInputStore.shared.update(id) { rec in
-                                    rec.llmPolishTime = totalTime
-                                }
-                            }
-                        }
-                    } else {
-                        llmTask.cancel()
-                    }
+                    late = (llmTask, start)
                 }
             } else {
                 logger.info("LLM polish skipped (toggle off in Voice Input Settings)")
-
-                state = .inserting
-                updateOverlay()
-                let insertStart = Date()
-                let injection = await TextInjector.inject(
-                    optimizedText,
-                    targetPID: capturedTargetPID,
-                    targetName: capturedTargetName
-                )
-                deliveryStatus = injection.status
-                showDeliveryProblem(injection.status, text: injection.typedText)
-                logTiming(stoppedAt: stoppedAt, stt: sttTime, polish: nil)
-                let vocabularyHitCount = VocabularyStore.shared.recordHits(in: optimizedText)
-                var record = VoiceInputRecord(
-                    id: id, text: optimizedText, rawTranscript: rawText,
-                    audioFileName: VoiceInputStore.newAudioFileName(id: id),
-                    language: VoiceInputLanguage.current.resolved(for: rawText).localeIdentifier, duration: recordingDuration,
-                    targetApp: injection.targetApp, insertStatus: injection.status,
-                    errorCode: errorCode(insertStatus: injection.status),
-                    vocabularyHitCount: vocabularyHitCount,
-                    wasRewritten: false, lightPolished: nil,
-                    transcriptionTime: sttTime, llmPolishTime: nil,
-                    llmModel: nil
-                )
-                record.insertTime = injection.finishedAt.timeIntervalSince(insertStart)
-                saveHistoryRecordIfNeeded(record)
             }
 
-            clearCurrentSessionAfterSuccess()
+            let text = polished ?? optimizedText
+            let polishTimedOut = late != nil
+            state = .inserting
+            updateOverlay()
+            let insertStart = Date()
+            let injection = await TextInjector.inject(text, targetPID: capturedTargetPID, targetName: capturedTargetName)
+            deliveryStatus = injection.status
+            showDeliveryProblem(injection.status, text: injection.typedText, polishTimedOut: polishTimedOut)
+            logTiming(stoppedAt: stoppedAt, stt: sttTime, polish: llmTime)
+            var record = VoiceInputRecord(
+                id: id, text: text, rawTranscript: rawText,
+                audioFileName: VoiceInputStore.newAudioFileName(id: id),
+                language: VoiceInputLanguage.current.resolved(for: rawText).localeIdentifier, duration: recordingDuration,
+                targetApp: injection.targetApp, insertStatus: injection.status,
+                errorCode: injection.status == .failed ? "injectionFailed" : (polishTimedOut ? "polishTimeout" : nil),
+                vocabularyHitCount: VocabularyStore.shared.recordHits(in: text),
+                wasRewritten: polished.map { $0 != optimizedText } ?? false,
+                lightPolished: mode.map { $0 != .strict }, polishMode: mode?.rawValue,
+                transcriptionTime: sttTime, llmPolishTime: llmTime,
+                llmModel: model
+            )
+            record.insertTime = injection.finishedAt.timeIntervalSince(insertStart)
+            if model != nil {
+                record.polishCold = LLMRewriter.lastPolishCold
+                record.contextSession = conversation?.session
+            }
+            saveHistoryRecordIfNeeded(record)
+            if let polished, injection.status == .inserted {
+                MisreadCoach.shared.consider(id: id, raw: rawText, polished: polished, conversation: conversation?.text, typedAt: injection.finishedAt)
+            }
+            if let late {
+                keepLatePolish(late.task, id: id, input: optimizedText, startedAt: late.startedAt)
+            }
+
+            currentRecordingID = nil
+            recordingStartTime = nil
             state = .done
             hotkeyMonitor.shouldInterceptEscape = false
             updateOverlay()

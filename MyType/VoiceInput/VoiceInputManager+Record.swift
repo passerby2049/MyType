@@ -1,7 +1,7 @@
 // Abstract:
 // The parts of VoiceInputManager around a dictation rather than in it:
-// typing the last one again, the timing line, saving the record, and the
-// polish deadline.
+// the deadlines, typing the last one again, the timing line, saving the
+// record and a polish that came back late.
 // Split out so VoiceInputManager.swift stays under 500 lines.
 
 import AppKit
@@ -13,25 +13,30 @@ private let logger = Logger(
 )
 
 extension VoiceInputManager {
-    /// The task's value, or nil when it fails or isn't done within
-    /// `seconds` — returned at the deadline. A task group awaiting
-    /// `task.value` waited for the task anyway (cancelling the group doesn't
+    /// What `operation` returns, or nil when it isn't done within `deadline`
+    /// — returned at the deadline, not when it ends. A task group awaiting a
+    /// task's value waited for the task anyway (cancelling the group doesn't
     /// reach an unstructured task), so a 25 s polish held the pill 25 s and
     /// then typed the raw text (10/19).
-    static func value<T: Sendable>(of task: Task<T, Error>, within seconds: Double) async -> T? {
+    static func first<T: Sendable>(
+        within deadline: Duration,
+        onTimeout: @escaping @Sendable () -> Void = {},
+        _ operation: @escaping @Sendable () async -> T?
+    ) async -> T? {
         let resumed = OSAllocatedUnfairLock(initialState: false)
         return await withCheckedContinuation { continuation in
-            let finish: @Sendable (T?) -> Void = { value in
+            let finish: @Sendable (T?) -> Bool = { value in
                 let first = resumed.withLock { done in
                     defer { done = true }
                     return !done
                 }
                 if first { continuation.resume(returning: value) }
+                return first
             }
-            Task { finish(try? await task.value) }
+            Task { _ = finish(await operation()) }
             Task {
-                try? await Task.sleep(for: .seconds(seconds))
-                finish(nil)
+                try? await Task.sleep(for: deadline)
+                if finish(nil) { onTimeout() }
             }
         }
     }
@@ -68,17 +73,34 @@ extension VoiceInputManager {
         logger.notice("Timing: stop→typed \(String(format: "%.2f", total), privacy: .public) s = stt \(String(format: "%.2f", stt), privacy: .public) + polish \(polishText, privacy: .public) + rest \(String(format: "%.2f", typing), privacy: .public)")
     }
 
-    func errorCode(
-        insertStatus: VoiceInputInsertStatus,
-        polishTimedOut: Bool = false
-    ) -> String? {
-        if insertStatus == .failed {
-            return "injectionFailed"
+    /// The polish that missed the deadline (the raw text was typed): when it
+    /// comes back, the record gets it and the card offers to copy it. With
+    /// history off nothing would keep it, so it's cancelled.
+    func keepLatePolish(_ task: Task<String, Error>, id: UUID, input: String, startedAt: Date) {
+        guard VoiceInputStore.isHistoryEnabled else {
+            task.cancel()
+            return
         }
-        if polishTimedOut {
-            return "polishTimeout"
+        Task {
+            do {
+                let polished = try await task.value
+                let totalTime = Date().timeIntervalSince(startedAt)
+                let wasRewritten = polished != input
+                logger.info("LLM polish late result in \(String(format: "%.1f", totalTime))s — updating history")
+                if wasRewritten { ProblemCard.shared.polishArrived(polished) }
+                VoiceInputStore.shared.update(id) { rec in
+                    rec.text = polished
+                    rec.wasRewritten = wasRewritten
+                    rec.llmPolishTime = totalTime
+                }
+            } catch is CancellationError {
+                // Parent was cancelled — the raw-text record is already saved.
+            } catch {
+                let totalTime = Date().timeIntervalSince(startedAt)
+                logger.error("LLM polish failed after \(String(format: "%.1f", totalTime))s: \(error.localizedDescription, privacy: .public)")
+                VoiceInputStore.shared.update(id) { $0.llmPolishTime = totalTime }
+            }
         }
-        return nil
     }
 
     func saveHistoryRecordIfNeeded(_ record: VoiceInputRecord) {
@@ -92,8 +114,4 @@ extension VoiceInputManager {
         }
     }
 
-    func clearCurrentSessionAfterSuccess() {
-        currentRecordingID = nil
-        recordingStartTime = nil
-    }
 }
