@@ -1,117 +1,50 @@
 // Abstract:
-// Apple Speech backend — wraps SpeechTranscriber/SpeechAnalyzer for the
-// AppleSpeech engine choice.
+// Apple Speech backend (SpeechTranscriber / SpeechAnalyzer) for the Apple
+// Speech engine choice: one recording in, its final text out.
 
 import AVFoundation
 import Foundation
 import Speech
 
-final class AppleSpeechEngine {
-    func prepare(
-        locale: Locale,
-        progressHandler: ((Double) -> Void)?
-    ) async throws {
-        let supported = await SpeechTranscriber
-            .supportedLocales
-        let supportedIDs = supported
-            .map { $0.identifier(.bcp47) }
-        guard supportedIDs.contains(
-            locale.identifier(.bcp47)
-        ) else {
+enum AppleSpeech {
+    /// The recording's final results, trimmed and joined with spaces, in the
+    /// language's locale (one language at a time). The locale's model is
+    /// downloaded first if it isn't installed.
+    static func transcribe(_ url: URL, language: VoiceInputLanguage) async throws -> String {
+        let locale = Locale(identifier: language.localeIdentifier)
+        let id = locale.identifier(.bcp47)
+        guard await SpeechTranscriber.supportedLocales.contains(where: { $0.identifier(.bcp47) == id }) else {
             throw TranscriptionError.localeNotSupported
         }
-
-        let installed = await Set(
-            SpeechTranscriber.installedLocales
-        )
-        let installedIDs = installed
-            .map { $0.identifier(.bcp47) }
-        if installedIDs.contains(
-            locale.identifier(.bcp47)
-        ) {
-            progressHandler?(1.0)
-            return
+        if await !SpeechTranscriber.installedLocales.contains(where: { $0.identifier(.bcp47) == id }),
+           let download = try await AssetInventory.assetInstallationRequest(supporting: [transcriber(locale)]) {
+            try await download.downloadAndInstall()
         }
 
-        // Need to download model
-        progressHandler?(0.1)
-        let transcriber = SpeechTranscriber(
-            locale: locale,
-            transcriptionOptions: [],
-            reportingOptions: [.volatileResults],
-            attributeOptions: [.audioTimeRange]
-        )
-        if let downloader = try await AssetInventory
-            .assetInstallationRequest(
-                supporting: [transcriber]
-            ) {
-            try await downloader.downloadAndInstall()
-        }
-        progressHandler?(1.0)
-    }
-
-    func transcribe(
-        audioFileURL url: URL,
-        locale: Locale
-    ) -> AsyncThrowingStream<
-        TranscriptionSegment, Error
-    > {
-        AsyncThrowingStream { continuation in
-            Task {
-                do {
-                    let transcriber = SpeechTranscriber(
-                        locale: locale,
-                        transcriptionOptions: [],
-                        reportingOptions: [.volatileResults],
-                        attributeOptions: [.audioTimeRange]
-                    )
-
-                    let analyzer = SpeechAnalyzer(
-                        modules: [transcriber]
-                    )
-
-                    let resultTask = Task {
-                        for try await case let result
-                            in transcriber.results {
-                            let segment = TranscriptionSegment(
-                                text: result.text,
-                                isFinal: result.isFinal
-                            )
-                            continuation.yield(segment)
-                        }
-                    }
-
-                    let audioURL = url
-
-                    let audioFile = try AVAudioFile(
-                        forReading: audioURL
-                    )
-                    let lastTime = try await analyzer
-                        .analyzeSequence(from: audioFile)
-                    if let lastTime {
-                        try await analyzer
-                            .finalizeAndFinish(
-                                through: lastTime
-                            )
-                    } else {
-                        await analyzer
-                            .cancelAndFinishNow()
-                    }
-
-                    if audioURL != url {
-                        try? FileManager.default
-                            .removeItem(at: audioURL)
-                    }
-
-                    _ = try? await resultTask.value
-                    continuation.finish()
-                } catch {
-                    continuation.finish(
-                        throwing: error
-                    )
+        let transcriber = transcriber(locale)
+        let analyzer = SpeechAnalyzer(modules: [transcriber])
+        // What came before an error in the results still counts.
+        let results = Task {
+            var parts: [String] = []
+            do {
+                for try await result in transcriber.results where result.isFinal {
+                    let text = String(result.text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !text.isEmpty { parts.append(text) }
                 }
-            }
+            } catch {}
+            return parts
         }
+        let audioFile = try AVAudioFile(forReading: url)
+        if let lastTime = try await analyzer.analyzeSequence(from: audioFile) {
+            try await analyzer.finalizeAndFinish(through: lastTime)
+        } else {
+            await analyzer.cancelAndFinishNow()
+        }
+        return await results.value.joined(separator: " ")
     }
 
+    private static func transcriber(_ locale: Locale) -> SpeechTranscriber {
+        SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [.volatileResults],
+                          attributeOptions: [.audioTimeRange])
+    }
 }

@@ -1,5 +1,5 @@
 // Abstract:
-// STT engine dispatch — Qwen3-ASR (speech-swift, MLX) and Apple Speech.
+// STT engine dispatch — Qwen3-ASR (speech-swift, MLX) and Apple Speech (AppleSpeechEngine.swift).
 
 import AVFoundation
 import Foundation
@@ -25,7 +25,7 @@ extension VoiceInputManager {
         case .qwen3Large, .qwen3Small:
             return try await transcribeWithQwen3(at: url, engine: choice, language: language)
         case .appleSpeech:
-            return try await transcribeWithAppleSpeech(at: url, language: language)
+            return try await AppleSpeech.transcribe(url, language: language)
         }
     }
 
@@ -83,16 +83,11 @@ extension VoiceInputManager {
     func transcribe(at url: URL, request: RecognitionRequest) async throws -> String {
         let choice = VoiceInputEngineChoice.current
         if choice == .appleSpeech {
-            return try await transcribeWithAppleSpeech(at: url, language: VoiceInputLanguage(rawValue: request.language ?? "") ?? .english)
+            return try await AppleSpeech.transcribe(url, language: VoiceInputLanguage(rawValue: request.language ?? "") ?? .english)
         }
         let model = try await qwen3Model(for: choice)
         return try await QwenSpeech.transcribe(model, file: url, language: request.language, context: request.context) ?? ""
     }
-
-    /// The vocabulary as Qwen3-ASR's context: a short list works best (a
-    /// long one is slower and no more accurate), so only the most recently
-    /// used terms (`VocabularyMatch.recognitionTerms`).
-    static let recognitionContextLimit = VocabularyMatch.recognitionLimit
 
     /// Whether `text` is the vocabulary read back: four or more of its terms, and they make up most of the text.
     static func echoesContext(_ text: String, terms: [String]) -> Bool {
@@ -105,34 +100,5 @@ extension VoiceInputManager {
 
     static func recognitionContext(_ terms: [String]) -> String? {
         terms.isEmpty ? nil : "Vocabulary: " + terms.joined(separator: ", ")
-    }
-
-    /// Fallback: transcribe with Apple Speech using the selected
-    /// language's locale.
-    func transcribeWithAppleSpeech(
-        at url: URL,
-        language: VoiceInputLanguage
-    ) async throws -> String {
-        let engine = AppleSpeechEngine()
-        let locale = Locale(identifier: language.localeIdentifier)
-
-        try await engine.prepare(locale: locale, progressHandler: nil)
-
-        var fullText = ""
-        let stream = engine.transcribe(
-            audioFileURL: url,
-            locale: locale
-        )
-
-        for try await segment in stream where segment.isFinal {
-            let text = String(segment.text.characters)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            if !text.isEmpty {
-                if !fullText.isEmpty { fullText += " " }
-                fullText += text
-            }
-        }
-
-        return fullText
     }
 }

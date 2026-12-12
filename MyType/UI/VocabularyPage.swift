@@ -111,7 +111,7 @@ struct VocabularyPage: View {
 
     private var contextNote: String {
         let enabled = store.enabledTerms.count
-        let limit = VoiceInputManager.recognitionContextLimit
+        let limit = VocabularyMatch.recognitionLimit
         if enabled == 0 { return "识别时不带词。" }
         if enabled <= limit { return "识别一次最多带 \(limit) 个词，现在启用的 \(enabled) 个都带上了；润色只带这句话里出现的词。" }
         return "识别一次最多带 \(limit) 个词：启用了 \(enabled) 个，带上的是最近用过的 \(limit) 个；润色只带这句话里出现的词。"
