@@ -161,7 +161,7 @@ struct ProblemCardView: View {
         .padding(.vertical, 10)
         .frame(maxWidth: 460)
         .fixedSize()
-        .background(SmokedCard(radius: 13))
+        .background(SmokedGlass(radius: 13))
         .environment(\.colorScheme, .dark)
         .onHover(perform: hover)
     }
@@ -172,43 +172,3 @@ struct ProblemCardView: View {
     }
 }
 
-/// The overlay's smoked glass as a rounded rectangle: behind-window blur
-/// (HUD), 65 % smoke, a 0.5 pt rim and a faint top highlight.
-struct SmokedCard: View {
-    let radius: CGFloat
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        ZStack {
-            CardBlur(radius: radius)
-            shape.fill(Color(red: 0.055, green: 0.055, blue: 0.07).opacity(0.65))
-            shape.strokeBorder(Color.white.opacity(0.13), lineWidth: 0.5)
-            shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(0.20), .clear], startPoint: .top, endPoint: .center), lineWidth: 1)
-        }
-        .allowsHitTesting(false)
-    }
-}
-
-private struct CardBlur: NSViewRepresentable {
-    let radius: CGFloat
-
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.material = .hudWindow
-        view.blendingMode = .behindWindow
-        view.state = .active
-        view.appearance = NSAppearance(named: .darkAqua)
-        let d = radius * 2 + 2
-        let mask = NSImage(size: NSSize(width: d, height: d), flipped: false) { rect in
-            NSColor.black.setFill()
-            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
-            return true
-        }
-        mask.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
-        mask.resizingMode = .stretch
-        view.maskImage = mask
-        return view
-    }
-
-    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
-}

@@ -64,7 +64,7 @@ struct PolishPreviewView: View {
         }
         .frame(maxWidth: maxWidth, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
-        .background(SmokedCard(radius: 14))
+        .background(SmokedGlass(radius: 14))
         .environment(\.colorScheme, .dark)
     }
 }

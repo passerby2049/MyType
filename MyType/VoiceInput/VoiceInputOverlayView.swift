@@ -226,23 +226,24 @@ struct VoiceInputOverlayView: View {
 
 // MARK: - Smoked Glass
 
-/// The pill's material: what's behind the window, blurred
-/// (NSVisualEffectView, behind-window), under a smoked tint dark enough
-/// that the amber marks stay clear over a white window; a hairline rim
-/// and a faint top highlight. Ends are round: `diameter` is the height.
-/// Under Reduce Transparency the blur turns opaque on its own.
-private struct SmokedGlass: View {
-    let diameter: CGFloat
+/// The pill's material, also the problem card's and the polish preview's:
+/// what's behind the window, blurred (NSVisualEffectView, behind-window),
+/// under a smoked tint dark enough that the amber marks stay clear over a
+/// white window; a hairline rim and a faint top highlight. Under Reduce
+/// Transparency the blur turns opaque on its own.
+struct SmokedGlass<S: InsettableShape>: View {
+    let shape: S
+    let mask: BehindWindowBlur.Mask
     /// How much of the smoke covers the blur (the design page's ① is 0.8
     /// over a plain blur; the HUD material is already dark itself).
-    static let tint = 0.65
+    static var tint: Double { 0.65 }
 
     var body: some View {
         ZStack {
-            BehindWindowBlur(diameter: diameter)
-            Capsule().fill(Color(red: 0.055, green: 0.055, blue: 0.07).opacity(Self.tint))
-            Capsule().strokeBorder(Color.white.opacity(0.13), lineWidth: 0.5)
-            Capsule().strokeBorder(
+            BehindWindowBlur(mask: mask)
+            shape.fill(Color(red: 0.055, green: 0.055, blue: 0.07).opacity(Self.tint))
+            shape.strokeBorder(Color.white.opacity(0.13), lineWidth: 0.5)
+            shape.strokeBorder(
                 LinearGradient(colors: [Color.white.opacity(0.20), .clear], startPoint: .top, endPoint: .center),
                 lineWidth: 1
             )
@@ -251,8 +252,27 @@ private struct SmokedGlass: View {
     }
 }
 
-private struct BehindWindowBlur: NSViewRepresentable {
-    let diameter: CGFloat
+extension SmokedGlass where S == Capsule {
+    /// Round ends: `diameter` is the height.
+    init(diameter: CGFloat) { self.init(shape: Capsule(), mask: .capsule(diameter)) }
+}
+
+extension SmokedGlass where S == RoundedRectangle {
+    /// A card with continuous corners of `radius`.
+    init(radius: CGFloat) {
+        self.init(shape: RoundedRectangle(cornerRadius: radius, style: .continuous), mask: .roundedRect(radius))
+    }
+}
+
+struct BehindWindowBlur: NSViewRepresentable {
+    /// SwiftUI clipping doesn't reach a behind-window blur; a stretchable
+    /// mask keeps its shape at any size.
+    enum Mask {
+        case capsule(CGFloat)
+        case roundedRect(CGFloat)
+    }
+
+    let mask: Mask
 
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
@@ -260,21 +280,27 @@ private struct BehindWindowBlur: NSViewRepresentable {
         view.blendingMode = .behindWindow
         view.state = .active
         view.appearance = NSAppearance(named: .darkAqua)
-        // SwiftUI clipping doesn't reach a behind-window blur; a
-        // stretchable round mask keeps it a capsule at any width.
-        view.maskImage = Self.capsuleMask(diameter)
+        view.maskImage = image(of: mask)
         return view
     }
 
     func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 
-    private static func capsuleMask(_ d: CGFloat) -> NSImage {
-        let image = NSImage(size: NSSize(width: d, height: d), flipped: false) { rect in
+    private func image(of mask: Mask) -> NSImage {
+        let side: CGFloat, inset: CGFloat
+        switch mask {
+        case .capsule(let d): (side, inset) = (d, d / 2)
+        case .roundedRect(let r): (side, inset) = (r * 2 + 2, r)
+        }
+        let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
             NSColor.black.setFill()
-            NSBezierPath(ovalIn: rect).fill()
+            switch mask {
+            case .capsule: NSBezierPath(ovalIn: rect).fill()
+            case .roundedRect(let r): NSBezierPath(roundedRect: rect, xRadius: r, yRadius: r).fill()
+            }
             return true
         }
-        image.capInsets = NSEdgeInsets(top: d / 2, left: d / 2, bottom: d / 2, right: d / 2)
+        image.capInsets = NSEdgeInsets(top: inset, left: inset, bottom: inset, right: inset)
         image.resizingMode = .stretch
         return image
     }
