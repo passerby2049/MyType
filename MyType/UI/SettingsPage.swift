@@ -228,7 +228,7 @@ private struct PolishSettings: View {
                                 LevelCard(mode: mode, selected: modeRaw == mode.rawValue) { modeRaw = mode.rawValue }
                             }
                         }
-                        (Text("原话：").foregroundStyle(.secondary) + Text(LevelCard.spoken).fontWeight(.medium))
+                        Text("\(Text("原话：").foregroundStyle(.secondary))\(Text(LevelCard.spoken).fontWeight(.medium))")
                             .font(Theme.caption)
                     }
                     .padding(14)
