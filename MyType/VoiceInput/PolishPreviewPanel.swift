@@ -84,7 +84,7 @@ final class PolishPreviewPanel {
         model.state = .loading
         let size = measureCardSize()
         applyFrame(panel, contentSize: size, anchorAXRect: anchorAXRect)
-        if !panel.isVisible || panel.alphaValue < 0.99 {
+        if !panel.isVisible || panel.alphaValue < 0.99 || fade.hiding {
             fade.show(panel, duration: 0.18)
         }
     }

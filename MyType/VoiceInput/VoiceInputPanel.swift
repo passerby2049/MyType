@@ -113,9 +113,12 @@ final class VoiceInputPanel {
 @MainActor
 final class PanelFade {
     private var generation = 0
+    /// A fade-out is under way (the alpha may not have moved yet).
+    private(set) var hiding = false
 
     func show(_ panel: NSPanel, duration: TimeInterval) {
         generation += 1
+        hiding = false
         panel.animations = [:]
         panel.alphaValue = 0
         panel.orderFrontRegardless()
@@ -127,6 +130,7 @@ final class PanelFade {
 
     func hide(_ panel: NSPanel, duration: TimeInterval) {
         generation += 1
+        hiding = true
         let generation = generation
         panel.animations = [:]
         NSAnimationContext.runAnimationGroup({ ctx in
@@ -134,7 +138,8 @@ final class PanelFade {
             panel.animator().alphaValue = 0
         }, completionHandler: { [weak self, weak panel] in
             MainActor.assumeIsolated {
-                guard self?.generation == generation else { return }
+                guard let self, self.generation == generation else { return }
+                self.hiding = false
                 panel?.orderOut(nil)
             }
         })
