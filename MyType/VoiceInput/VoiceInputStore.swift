@@ -135,6 +135,8 @@ final class VoiceInputStore {
         for record in removed { try? FileManager.default.removeItem(at: audioURL(for: record)) }
     }
 
+    /// A file that can't be read is moved aside, not overwritten by the
+    /// next save (as the vocabulary's is).
     private func load() {
         guard let data = try? Data(contentsOf: Self.historyFile) else { return }
         do {
@@ -149,6 +151,8 @@ final class VoiceInputStore {
             logger.info("Loaded \(self.records.count) voice input records")
         } catch {
             logger.error("Failed to load voice input history: \(error)")
+            let aside = Self.historyFile.appendingPathExtension("unreadable-\(Int(Date.now.timeIntervalSince1970))")
+            try? FileManager.default.moveItem(at: Self.historyFile, to: aside)
         }
     }
 
