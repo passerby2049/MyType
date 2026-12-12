@@ -95,9 +95,7 @@ final class VoiceInputStore {
     /// Delete a record by ID, removing its audio file too.
     func delete(_ id: UUID) {
         guard let index = records.firstIndex(where: { $0.id == id }) else { return }
-        let record = records[index]
-        let audioURL = Self.audioDirectory.appending(path: record.audioFileName)
-        try? FileManager.default.removeItem(at: audioURL)
+        removeAudio(of: [records[index]])
         records.remove(at: index)
         save()
         logger.info("Deleted voice input record: \(id)")
@@ -107,10 +105,7 @@ final class VoiceInputStore {
     func deleteAll() {
         let removed = records
         records.removeAll()
-        for record in removed {
-            let audioURL = Self.audioDirectory.appending(path: record.audioFileName)
-            try? FileManager.default.removeItem(at: audioURL)
-        }
+        removeAudio(of: removed)
         save()
         logger.info("Deleted all voice input records: \(removed.count)")
     }
@@ -120,28 +115,24 @@ final class VoiceInputStore {
         Self.audioDirectory.appending(path: record.audioFileName)
     }
 
-    /// Generate a unique audio file name for a new recording.
-    static func newAudioFileName(id: UUID = UUID()) -> String {
+    /// The audio file name of the recording with this id.
+    static func newAudioFileName(id: UUID) -> String {
         "\(id.uuidString).m4a"
     }
 
-    /// Full path for a new recording file.
-    static func newAudioFileURL(id: UUID = UUID()) -> URL {
+    /// Full path of the recording with this id.
+    static func newAudioFileURL(id: UUID) -> URL {
         audioDirectory.appending(path: newAudioFileName(id: id))
     }
 
     // MARK: - Persistence
 
     private func ensureDirectories() {
-        let fm = FileManager.default
-        try? fm.createDirectory(
-            at: Self.baseDirectory,
-            withIntermediateDirectories: true
-        )
-        try? fm.createDirectory(
-            at: Self.audioDirectory,
-            withIntermediateDirectories: true
-        )
+        try? FileManager.default.createDirectory(at: Self.audioDirectory, withIntermediateDirectories: true)
+    }
+
+    private func removeAudio(of removed: [VoiceInputRecord]) {
+        for record in removed { try? FileManager.default.removeItem(at: audioURL(for: record)) }
     }
 
     private func load() {
@@ -171,24 +162,10 @@ final class VoiceInputStore {
               let cutoff = Calendar.current.date(byAdding: .day, value: -retentionDays, to: .now)
         else { return }
 
-        var kept: [VoiceInputRecord] = []
-        var removed: [VoiceInputRecord] = []
-
-        for record in records {
-            if record.createdAt < cutoff {
-                removed.append(record)
-            } else {
-                kept.append(record)
-            }
-        }
-
+        let removed = records.filter { $0.createdAt < cutoff }
         guard !removed.isEmpty else { return }
-
-        records = kept
-        for record in removed {
-            let audioURL = Self.audioDirectory.appending(path: record.audioFileName)
-            try? FileManager.default.removeItem(at: audioURL)
-        }
+        records.removeAll { $0.createdAt < cutoff }
+        removeAudio(of: removed)
         logger.info("Pruned \(removed.count) voice input records")
     }
 }
