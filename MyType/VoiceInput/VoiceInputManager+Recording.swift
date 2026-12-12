@@ -137,7 +137,6 @@ extension VoiceInputManager {
         // so the user can cancel during transcription/polish.
         state = .transcribing
         hotkeyMonitor.shouldInterceptEscape = true
-        updateOverlay()
 
         processingTask = Task {
             await processRecording()

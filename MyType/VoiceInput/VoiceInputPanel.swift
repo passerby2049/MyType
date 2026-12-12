@@ -23,7 +23,6 @@ final class VoiceInputPanel {
         self.manager = manager
     }
 
-    @MainActor
     func showPanel() {
         if panel == nil {
             createPanel()
@@ -69,7 +68,6 @@ final class VoiceInputPanel {
         }
     }
 
-    @MainActor
     func hidePanel() {
         guard let panel else { return }
         let panelRef = panel
@@ -88,15 +86,10 @@ final class VoiceInputPanel {
         })
     }
 
-    @MainActor
-    func updateContent() {
-    }
-
     /// The screen the user is currently working on — i.e. the one that
     /// contains the mouse cursor. Falls back to NSScreen.main, then to
     /// the first screen. Returns nil only when the app has no attached
     /// screens at all (vanishingly rare during normal lifecycle).
-    @MainActor
     private static func activeScreen() -> NSScreen? {
         let mouse = NSEvent.mouseLocation
         if let hit = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) {
@@ -105,7 +98,6 @@ final class VoiceInputPanel {
         return NSScreen.main ?? NSScreen.screens.first
     }
 
-    @MainActor
     private func createPanel() {
         guard let manager else { return }
 

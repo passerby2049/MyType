@@ -243,7 +243,6 @@ final class VoiceInputManager {
         do {
             deliveryStatus = nil
             state = .transcribing
-            updateOverlay()
             let sttStart = Date()
             let rawText = try await transcribeAudio(at: audioURL)
             let sttTime = Date().timeIntervalSince(sttStart)
@@ -271,7 +270,6 @@ final class VoiceInputManager {
             var late: (task: Task<String, Error>, startedAt: Date)?
             if let model {
                 state = .polishing
-                updateOverlay()
                 logger.info("LLM polish using model: \(model, privacy: .public)")
                 // The conversation only if it's read by the time recognition is
                 // done (it takes a few ms; recognition ~0.7 s): it adds no wait.
@@ -309,7 +307,6 @@ final class VoiceInputManager {
             let text = polished ?? optimizedText
             let polishTimedOut = late != nil
             state = .inserting
-            updateOverlay()
             let insertStart = Date()
             let injection = await TextInjector.inject(text, targetPID: capturedTargetPID, targetName: capturedTargetName)
             deliveryStatus = injection.status
@@ -344,7 +341,6 @@ final class VoiceInputManager {
             recordingStartTime = nil
             state = .done
             hotkeyMonitor.shouldInterceptEscape = false
-            updateOverlay()
 
             // Hide once the overlay's completion feedback has played
             // (it fades itself out by ~0.8s; see VoiceInputCompletionMark).
@@ -373,10 +369,6 @@ final class VoiceInputManager {
             overlayPanel = VoiceInputPanel(manager: self)
         }
         overlayPanel?.showPanel()
-    }
-
-    func updateOverlay() {
-        overlayPanel?.updateContent()
     }
 
     func hideOverlay() {
