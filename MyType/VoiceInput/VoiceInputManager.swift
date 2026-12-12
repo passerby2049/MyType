@@ -87,6 +87,8 @@ final class VoiceInputManager {
     /// it was loaded for — switching 1.7B / 0.6B loads the other.
     var qwen3Model: Qwen3ASRModel?
     var qwen3LoadedEngine: VoiceInputEngineChoice?
+    /// A load under way, which a second caller waits for instead of loading again.
+    var qwen3Loading: (engine: VoiceInputEngineChoice, task: Task<Qwen3ASRModel, Error>)?
 
     // MARK: - Sound Effects
 

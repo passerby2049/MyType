@@ -33,10 +33,16 @@ extension VoiceInputManager {
     /// it if needed.
     func qwen3Model(for engine: VoiceInputEngineChoice) async throws -> Qwen3ASRModel {
         if let model = qwen3Model, qwen3LoadedEngine == engine { return model }
+        // The launch's prewarm may still be loading (or downloading) it when the first dictation or a practice
+        // take asks: wait for that one. Two loads at once held the weights twice and downloaded into one folder twice.
+        if let loading = qwen3Loading, loading.engine == engine { return try await loading.task.value }
         guard let modelID = engine.modelID else { throw TranscriptionError.couldNotDownloadModel }
         qwen3Model = nil
         // Download and weight loading off the main thread (~2 GB for 1.7B), shared with the other apps (SpeechKit).
-        let model = try await QwenSpeech.load(modelID)
+        let task = Task { try await QwenSpeech.load(modelID) }
+        qwen3Loading = (engine, task)
+        defer { if qwen3Loading?.task == task { qwen3Loading = nil } }
+        let model = try await task.value
         qwen3Model = model
         qwen3LoadedEngine = engine
         return model
