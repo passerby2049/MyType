@@ -170,6 +170,62 @@ struct AIProvider {
         }
     }
 
+    // MARK: - Event streams shared by the HTTP providers
+
+    /// Runs `body` in a task, handing it a way to yield text; the stream
+    /// finishes when `body` returns, or with the error it throws.
+    static func streaming(
+        _ body: @escaping @Sendable (_ yield: (String) -> Void) async throws -> Void
+    ) -> AsyncThrowingStream<String, Error> {
+        AsyncThrowingStream { continuation in
+            Task {
+                do {
+                    try await body { continuation.yield($0) }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+        }
+    }
+
+    /// A JSON POST that asks for a server-sent event stream.
+    static func eventStreamRequest(_ url: URL, headers: [String: String], body: [String: Any]) -> URLRequest {
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        for (field, value) in headers { request.setValue(value, forHTTPHeaderField: field) }
+        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        return request
+    }
+
+    /// The response's lines, or nil for the status `skipping`. Any other
+    /// status but 200 throws with the body's message (else "HTTP <status>").
+    static func openEventStream(
+        _ request: URLRequest, domain: String, skipping skipped: Int? = nil
+    ) async throws -> AsyncLineSequence<URLSession.AsyncBytes>? {
+        let (bytes, response) = try await streamingSession.bytes(for: request)
+        if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+            if http.statusCode == skipped { return nil }
+            var responseBody = ""
+            for try await line in bytes.lines { responseBody += line }
+            throw streamError(domain, code: http.statusCode, errorMessage(from: responseBody) ?? "HTTP \(http.statusCode)")
+        }
+        return bytes.lines
+    }
+
+    /// The JSON object of a `data: ` line.
+    static func dataJSON(_ line: String) -> [String: Any]? {
+        guard let data = line.dropFirst(6).data(using: .utf8) else { return nil }
+        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    }
+
+    static func streamError(_ domain: String, code: Int, _ message: String) -> NSError {
+        NSError(domain: domain, code: code, userInfo: [NSLocalizedDescriptionKey: message])
+    }
+
     static func errorMessage(from responseBody: String) -> String? {
         guard let data = responseBody.data(using: .utf8),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
