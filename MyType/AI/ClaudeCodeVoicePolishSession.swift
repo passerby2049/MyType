@@ -123,7 +123,7 @@ actor ClaudeCodeVoicePolishSession {
             "--input-format", "stream-json",
             "--output-format", "stream-json", "--verbose",
         ]
-        proc.currentDirectoryURL = claudeCodeScratchDir("MyTypeClaudeVoicePolish")
+        proc.currentDirectoryURL = claudeCodeScratchDir()
         var environment = claudeCodeEnvironment()
         environment["CLAUDE_CODE_DISABLE_CLAUDE_MDS"] = "1"
         // Since 2.1.302 each turn ends with a model-written summary, and the
@@ -170,7 +170,7 @@ actor ClaudeCodeVoicePolishSession {
     /// Remove leftover session .jsonl files that Claude Code creates
     /// despite --no-session-persistence (only contains metadata titles).
     private func cleanupSessionFiles() {
-        let scratchDir = claudeCodeScratchDir("MyTypeClaudeVoicePolish")
+        let scratchDir = claudeCodeScratchDir()
         let projectPath = scratchDir.path
             .replacingOccurrences(of: "/", with: "-")
             .trimmingCharacters(in: CharacterSet(charactersIn: "-"))

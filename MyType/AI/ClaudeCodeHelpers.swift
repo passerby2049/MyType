@@ -21,7 +21,6 @@ func claudeCodeBinaryPath() -> String? {
 enum ClaudeCodeError: LocalizedError {
     case binaryNotFound
     case apiError(String)
-    case processExited(Int32)
     case stdoutClosed
 
     var errorDescription: String? {
@@ -30,8 +29,6 @@ enum ClaudeCodeError: LocalizedError {
             "Claude Code CLI not found. Install from claude.com/claude-code."
         case .apiError(let msg):
             msg
-        case .processExited(let code):
-            "claude CLI exited with code \(code)"
         case .stdoutClosed:
             "claude CLI stdout closed before result"
         }
@@ -87,8 +84,8 @@ func claudeCodeEnvironment() -> [String: String] {
 }
 
 /// Scratch cwd so claude doesn't scan the app bundle for CLAUDE.md / git state.
-func claudeCodeScratchDir(_ name: String = "MyTypeClaude") -> URL {
-    let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+func claudeCodeScratchDir() -> URL {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("MyTypeClaudeVoicePolish")
     try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     return url
 }
