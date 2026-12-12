@@ -106,6 +106,13 @@ final class GlobalHotkeyMonitor {
     @ObservationIgnored nonisolated(unsafe) private var globalMonitor: Any?
     @ObservationIgnored nonisolated(unsafe) private var localMonitor: Any?
 
+    /// Calls a callback on the main thread (the tap runs on the run loop's).
+    nonisolated private func fire(_ callback: @escaping @MainActor @Sendable (GlobalHotkeyMonitor) -> Void) {
+        DispatchQueue.main.async { [weak self] in
+            if let self { callback(self) }
+        }
+    }
+
     /// Key for the fn/Globe key behavior in System Preferences.
     private static let fnUsageDomain = "com.apple.HIToolbox" as CFString
     private static let fnUsageKey = "AppleFnUsageType" as CFString
@@ -118,10 +125,6 @@ final class GlobalHotkeyMonitor {
         fnIsDown = false
         otherKeyDuringFn = false
 
-        // Disable the system emoji picker for the fn key.
-        // The emoji picker operates below CGEventTap, so it cannot
-        // be suppressed by returning nil. We must change the system
-        // preference to "Do Nothing" (0) and restore it on stop.
         disableSystemFnEmoji()
 
         // Prompt for Accessibility permission if not already granted
@@ -265,9 +268,7 @@ final class GlobalHotkeyMonitor {
                   shouldInterceptEscape {
             // NSEvent can't suppress — Esc will still reach the focused
             // app — but we can at least fire the cancel callback.
-            DispatchQueue.main.async { [weak self] in
-                self?.onCancelPressed?()
-            }
+            fire { $0.onCancelPressed?() }
         }
     }
 
@@ -277,20 +278,26 @@ final class GlobalHotkeyMonitor {
             return
         }
         guard event.keyCode == kFnKeyCode else { return }
-        let fnDown = event.modifierFlags.contains(.function)
+        _ = handleFn(isDown: event.modifierFlags.contains(.function))
+    }
 
-        if fnDown && !fnIsDown {
+    /// fn went down or up. A clean tap (no other key while it was held)
+    /// toggles recording. Returns whether the event is fn's own press or
+    /// clean release (the tap swallows those, so no emoji picker).
+    nonisolated private func handleFn(isDown: Bool) -> Bool {
+        if isDown && !fnIsDown {
             fnIsDown = true
             otherKeyDuringFn = false
-        } else if !fnDown && fnIsDown {
-            fnIsDown = false
-            if !otherKeyDuringFn {
-                DispatchQueue.main.async { [weak self] in
-                    self?.onHotkeyPressed?()
-                }
-            }
-            otherKeyDuringFn = false
+            polishFiredThisFnHold = false
+            return true
         }
+        guard !isDown && fnIsDown else { return false }
+        fnIsDown = false
+        let wasCleanTap = !otherKeyDuringFn
+        otherKeyDuringFn = false
+        polishFiredThisFnHold = false
+        if wasCleanTap { fire { $0.onHotkeyPressed?() } }
+        return wasCleanTap
     }
 
     // MARK: - Right Control
@@ -303,12 +310,10 @@ final class GlobalHotkeyMonitor {
             // and this press starts a fresh tap.
             rightControlIsDown = true
             otherKeyDuringRightControl = false
-        } else if !isDown && rightControlIsDown {
+        } else if rightControlIsDown {
             rightControlIsDown = false
             if !otherKeyDuringRightControl {
-                DispatchQueue.main.async { [weak self] in
-                    self?.onHotkeyPressed?()
-                }
+                fire { $0.onHotkeyPressed?() }
             }
             otherKeyDuringRightControl = false
         }
@@ -349,29 +354,8 @@ final class GlobalHotkeyMonitor {
                 return Unmanaged.passUnretained(event)
             }
 
-            let flags = NSEvent.ModifierFlags(rawValue: UInt(event.flags.rawValue))
-            let fnDown = flags.contains(.function)
-
-            if fnDown && !fnIsDown {
-                fnIsDown = true
-                otherKeyDuringFn = false
-                polishFiredThisFnHold = false
-                return nil
-            } else if !fnDown && fnIsDown {
-                fnIsDown = false
-                let wasCleanTap = !otherKeyDuringFn
-                otherKeyDuringFn = false
-                polishFiredThisFnHold = false
-
-                if wasCleanTap {
-                    DispatchQueue.main.async { [weak self] in
-                        self?.onHotkeyPressed?()
-                    }
-                    return nil
-                }
-            }
-
-            return Unmanaged.passUnretained(event)
+            let fnDown = NSEvent.ModifierFlags(rawValue: UInt(event.flags.rawValue)).contains(.function)
+            return handleFn(isDown: fnDown) ? nil : Unmanaged.passUnretained(event)
         }
 
         // A key event without the fn flag while we think fn is held: its
@@ -388,9 +372,7 @@ final class GlobalHotkeyMonitor {
             if flags.contains(.maskControl), flags.contains(.maskAlternate),
                !flags.contains(.maskCommand), !flags.contains(.maskShift) {
                 if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
-                    DispatchQueue.main.async { [weak self] in
-                        self?.onRetypeLastPressed?()
-                    }
+                    fire { $0.onRetypeLastPressed?() }
                 }
                 return nil
             }
@@ -402,9 +384,7 @@ final class GlobalHotkeyMonitor {
             otherKeyDuringFn = true
             if !polishFiredThisFnHold {
                 polishFiredThisFnHold = true
-                DispatchQueue.main.async { [weak self] in
-                    self?.onPolishHotkeyPressed?()
-                }
+                fire { $0.onPolishHotkeyPressed?() }
             }
             return nil
         }
@@ -415,15 +395,11 @@ final class GlobalHotkeyMonitor {
         // is ever true at a time, but explicit precedence is clearer).
         if type == .keyDown, shouldInterceptPolishKeys {
             if keyCode == kReturnKeyCode || keyCode == kKeypadEnterKeyCode {
-                DispatchQueue.main.async { [weak self] in
-                    self?.onPolishAccept?()
-                }
+                fire { $0.onPolishAccept?() }
                 return nil
             }
             if keyCode == kEscapeKeyCode {
-                DispatchQueue.main.async { [weak self] in
-                    self?.onPolishCancel?()
-                }
+                fire { $0.onPolishCancel?() }
                 return nil
             }
         }
@@ -433,9 +409,7 @@ final class GlobalHotkeyMonitor {
         // toggles this around .recording) so regular Esc presses (close
         // sheet, unfocus field) still work when Voice Input isn't active.
         if type == .keyDown, keyCode == kEscapeKeyCode, shouldInterceptEscape {
-            DispatchQueue.main.async { [weak self] in
-                self?.onCancelPressed?()
-            }
+            fire { $0.onCancelPressed?() }
             return nil
         }
 
