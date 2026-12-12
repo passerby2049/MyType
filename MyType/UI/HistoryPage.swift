@@ -445,7 +445,8 @@ private struct RecordingCard: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: 30)
             }
-            Text(String(format: "%d:%02d", Int(record.duration) / 60, Int(record.duration.rounded()) % 60))
+            let seconds = Int(record.duration.rounded())
+            Text(String(format: "%d:%02d", seconds / 60, seconds % 60))
                 .font(.system(size: 11.5, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
