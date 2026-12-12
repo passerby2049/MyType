@@ -48,6 +48,9 @@ private final class PolishSession {
     /// the intent and auto-accept once the polish lands.
     private var queuedAccept = false
 
+    /// The preview is up and nothing has decided it yet.
+    var isAwaitingOutcome: Bool { continuation != nil }
+
     func awaitOutcome() async -> PolishOutcome {
         await withCheckedContinuation { cont in
             self.continuation = cont
@@ -87,6 +90,14 @@ private final class PolishSession {
     }
 }
 
+/// The polish flow running now, and its session while the preview waits.
+@MainActor
+private enum ActivePolish {
+    static var task: Task<Void, Never>?
+    static var session: PolishSession?
+    static var generation = 0
+}
+
 extension VoiceInputManager {
 
     // MARK: - Public Entry
@@ -104,6 +115,20 @@ extension VoiceInputManager {
             break
         }
 
+        // One polish at a time. A press while the preview is up cancels it,
+        // and this one starts once that one has put back its keys, panel
+        // and clipboard. A press while the last one is still copying or
+        // pasting is ignored: cutting those waits short leaves the
+        // clipboard wrong.
+        let previous = ActivePolish.task
+        if previous != nil {
+            guard let shown = ActivePolish.session, shown.isAwaitingOutcome else {
+                logger.info("Polish ignored — the last one is still copying or pasting")
+                return
+            }
+            shown.userCancelled()
+        }
+
         let frontApp = Self.frontmostApplication()
         capturedTargetPID = frontApp?.processIdentifier
         capturedTargetName = frontApp?.localizedName
@@ -113,14 +138,15 @@ extension VoiceInputManager {
         let mouseFallback = NSEvent.mouseLocation
         logger.info("Polish target: \(self.capturedTargetName ?? "unknown") (pid=\(self.capturedTargetPID ?? -1))")
 
-        // A preview still up is cancelled, and finishes (its keys, panel
-        // and clipboard) before this one starts.
-        let previous = processingTask
-        previous?.cancel()
-        processingTask = Task { @MainActor [weak self] in
+        ActivePolish.generation += 1
+        let generation = ActivePolish.generation
+        let task = Task { @MainActor [weak self] in
             await previous?.value
             await self?.runPolishFlow(mouseFallback: mouseFallback)
+            if ActivePolish.generation == generation { ActivePolish.task = nil }
         }
+        ActivePolish.task = task
+        processingTask = task
     }
 
     // MARK: - Flow
@@ -193,11 +219,9 @@ extension VoiceInputManager {
             }
         }
 
-        let outcome = await withTaskCancellationHandler {
-            await session.awaitOutcome()
-        } onCancel: {
-            Task { @MainActor in session.userCancelled() }
-        }
+        ActivePolish.session = session
+        let outcome = await session.awaitOutcome()
+        if ActivePolish.session === session { ActivePolish.session = nil }
 
         hotkeyMonitor.shouldInterceptPolishKeys = false
         hotkeyMonitor.onPolishAccept = nil
