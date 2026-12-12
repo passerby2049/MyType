@@ -20,10 +20,8 @@ final class VoiceInputStore {
 
     // MARK: - Directories
 
-    // These are pure path computations — no main-actor state is touched
-    // inside the initializers — so we mark them `nonisolated` to let the
-    // background save task read `historyFile` without tripping Swift 6's
-    // "main actor-isolated static property accessed from outside" error.
+    // Pure paths, `nonisolated` so code off the main actor (voice samples,
+    // practice takes) can use them.
 
     /// Root directory: ~/Library/Application Support/MyType/VoiceInput/
     nonisolated static let baseDirectory: URL = {
@@ -42,7 +40,7 @@ final class VoiceInputStore {
     }()
 
     /// History JSON file: .../VoiceInput/history.json
-    nonisolated private static let historyFile: URL = {
+    private static let historyFile: URL = {
         baseDirectory.appending(path: "history.json")
     }()
 
@@ -164,18 +162,7 @@ final class VoiceInputStore {
     }
 
     private func save() {
-        let records = self.records
-        Task.detached(priority: .utility) {
-            do {
-                let encoder = JSONEncoder()
-                encoder.dateEncodingStrategy = .iso8601
-                encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-                let data = try encoder.encode(records)
-                try data.write(to: Self.historyFile, options: .atomic)
-            } catch {
-                logger.error("Failed to save voice input history: \(error)")
-            }
-        }
+        JSONFile.save(records, to: Self.historyFile, what: "voice input history")
     }
 
     private func pruneRecords() {
@@ -203,5 +190,27 @@ final class VoiceInputStore {
             try? FileManager.default.removeItem(at: audioURL)
         }
         logger.info("Pruned \(removed.count) voice input records")
+    }
+}
+
+/// Writes the stores' JSON files off the main thread, one at a time in the
+/// order asked. Each save had its own detached task before, so two saves in a
+/// row — a record added, then marked judged a moment later — could finish in
+/// either order and leave the older snapshot on disk (in a replica, 20 of 40
+/// times).
+enum JSONFile {
+    private static let queue = DispatchQueue(label: "MyType.json-saves", qos: .utility)
+
+    static func save<T: Encodable & Sendable>(_ value: T, to url: URL, what: String) {
+        queue.async {
+            do {
+                let encoder = JSONEncoder()
+                encoder.dateEncodingStrategy = .iso8601
+                encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+                try encoder.encode(value).write(to: url, options: .atomic)
+            } catch {
+                logger.error("Failed to save \(what, privacy: .public): \(error)")
+            }
+        }
     }
 }

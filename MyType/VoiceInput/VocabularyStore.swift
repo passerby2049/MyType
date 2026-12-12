@@ -26,9 +26,7 @@ final class VocabularyStore {
         VocabularyMatch.recognitionTerms(terms)
     }
 
-    // nonisolated so the background save Task.detached can read it
-    // without a Swift 6 strict-concurrency violation.
-    nonisolated private static let fileURL: URL = {
+    private static let fileURL: URL = {
         VoiceInputStore.baseDirectory.appending(path: "vocabulary.json")
     }()
 
@@ -112,17 +110,6 @@ final class VocabularyStore {
     }
 
     private func save() {
-        let terms = self.terms
-        Task.detached(priority: .utility) {
-        do {
-            let encoder = JSONEncoder()
-            encoder.dateEncodingStrategy = .iso8601
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            let data = try encoder.encode(terms)
-                try data.write(to: Self.fileURL, options: .atomic)
-            } catch {
-                logger.error("Failed to save vocabulary: \(error)")
-            }
-        }
+        JSONFile.save(terms, to: Self.fileURL, what: "vocabulary")
     }
 }
