@@ -229,11 +229,15 @@ private struct RecordDetail: View {
     init(record: VoiceInputRecord, onDelete: @escaping () -> Void) {
         self.record = record
         self.onDelete = onDelete
-        let differs = !record.rawTranscript.isEmpty && record.rawTranscript != record.text
-        _view = State(initialValue: differs ? .compare : .polished)
+        _view = State(initialValue: Self.hasRaw(record) ? .compare : .polished)
     }
 
-    private var hasRaw: Bool { !record.rawTranscript.isEmpty && record.rawTranscript != record.text }
+    /// Recognition heard something the polish changed.
+    private static func hasRaw(_ record: VoiceInputRecord) -> Bool {
+        !record.rawTranscript.isEmpty && record.rawTranscript != record.text
+    }
+
+    private var hasRaw: Bool { Self.hasRaw(record) }
 
     var body: some View {
         ScrollView {
