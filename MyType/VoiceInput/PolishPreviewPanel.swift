@@ -14,12 +14,6 @@
 
 import AppKit
 import SwiftUI
-import os
-
-private let logger = Logger(
-    subsystem: Bundle.main.bundleIdentifier ?? "MyType",
-    category: "PolishPreviewPanel"
-)
 
 /// NSPanel subclass matching Jot's HUDWindow recipe — borderless +
 /// fullSizeContentView + floating-panel + transparent — which is the

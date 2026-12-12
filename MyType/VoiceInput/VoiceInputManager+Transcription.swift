@@ -2,7 +2,6 @@
 // STT engine dispatch — Qwen3-ASR (speech-swift, MLX) and Apple Speech.
 
 import AVFoundation
-import AudioCommon
 import Foundation
 import MLX
 import Qwen3ASR

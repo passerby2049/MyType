@@ -1,5 +1,5 @@
 // Abstract:
-// Persistent storage for voice input records — independent of StoryStore.
+// Persistent storage for voice input records.
 // Data lives under ~/Library/Application Support/MyType/VoiceInput/
 
 import Foundation

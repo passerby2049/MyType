@@ -4,13 +4,6 @@
 // menu bar app behavior — same pattern as TypeFlux.
 
 import AppKit
-import SwiftUI
-import os
-
-private let logger = Logger(
-    subsystem: Bundle.main.bundleIdentifier ?? "MyType",
-    category: "MyTypeApp"
-)
 
 @main
 struct MyTypeMain {
@@ -43,10 +36,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         VoiceInputManager.shared.activate()
         VoiceLog.shared.start()
         MyVoice.start(history: VoiceInputStore.shared.records)
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(openHistory),
-            name: .openHistory, object: nil
-        )
     }
 
     // MARK: - Main Menu (enables Cmd+C/V/X/A in text fields)
@@ -96,14 +85,4 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusMenuController.statusItem = statusItem
         statusMenuController.watchRecordingState()
     }
-
-    // MARK: - Windows
-
-    @objc private func openSettings() { MainWindowController.shared.show(.settings) }
-    @objc private func openHistory() { MainWindowController.shared.show(.history) }
-    @objc private func openStats() { MainWindowController.shared.show(.stats) }
-}
-
-extension Notification.Name {
-    static let openHistory = Notification.Name("MyType.openHistory")
 }

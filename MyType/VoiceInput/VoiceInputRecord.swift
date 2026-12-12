@@ -1,5 +1,5 @@
 // Abstract:
-// Data model for voice input records — independent of the Story model.
+// Data model for voice input records.
 
 import Foundation
 
@@ -7,14 +7,6 @@ enum VoiceInputInsertStatus: String, Codable, CaseIterable {
     case inserted
     case copiedFallback
     case failed
-
-    var displayName: String {
-        switch self {
-        case .inserted: "Inserted"
-        case .copiedFallback: "Copied"
-        case .failed: "Failed"
-        }
-    }
 }
 
 /// What came of looking up what a dictation was sent as (`VoiceLog`).
@@ -27,7 +19,7 @@ enum VoiceInputSentLookup: String, Codable {
     case noSource
 }
 
-/// A single voice input record, completely decoupled from Story.
+/// One dictation.
 struct VoiceInputRecord: Codable, Identifiable {
     let id: UUID
     var text: String              // Final text (after rewrite or raw)

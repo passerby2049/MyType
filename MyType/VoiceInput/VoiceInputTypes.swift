@@ -62,15 +62,6 @@ enum VoiceInputLanguage: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var displayName: String {
-        switch self {
-        case .auto: "自动"
-        case .chinese: "中文"
-        case .english: "English"
-        case .japanese: "日本語"
-        }
-    }
-
     /// BCP-47 locale identifier for Apple Speech (one language at a time:
     /// auto uses the Mac's first preferred language).
     var localeIdentifier: String {

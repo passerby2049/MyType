@@ -6,7 +6,6 @@
 // here, so eval/misread-check tests it as it is.
 
 import Foundation
-import LifeKit
 import Observation
 
 /// Where a press of the dictation hotkey goes (三「选中：同一个快捷键，看焦点在哪」).

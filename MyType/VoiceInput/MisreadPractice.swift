@@ -50,8 +50,6 @@ final class MisreadPracticeRecorder {
         }
     }
 
-    var isRecording: Bool { recorder?.isRecording == true }
-
     /// Start a take of sentence `recordID`; `onLevel` gets the loudness about 30 times a second.
     func start(recordID: UUID, take: Int, onLevel: @escaping @MainActor (Float) -> Void) throws {
         let folder = Self.dayDirectory(.now).appending(path: recordID.uuidString)

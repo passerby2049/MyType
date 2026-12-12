@@ -117,11 +117,6 @@ struct PageHeader<Trailing: View>: View {
     }
 }
 
-extension PageHeader where Trailing == EmptyView {
-    init(title: String, subtitle: String? = nil) {
-        self.init(title: title, subtitle: subtitle) { EmptyView() }
-    }
-}
 
 /// Grey section title above a card.
 struct SectionTitle: View {
