@@ -92,15 +92,12 @@ final class VoiceInputManager {
 
     // MARK: - Sound Effects
 
-    var startSound: NSSound?
-    var doneSound: NSSound?
-    var errorSound: NSSound?
+    /// The same "Glass" tone starts and ends a dictation.
+    let startSound = NSSound(named: "Glass")
+    let doneSound = NSSound(named: "Glass")
+    let errorSound = NSSound(named: "Basso")
 
-    // MARK: - Init
-
-    private init() {
-        loadSoundEffects()
-    }
+    private init() {}
 
     // MARK: - Setup
 
@@ -135,14 +132,6 @@ final class VoiceInputManager {
         // Pre-warm STT model and LLM session in background so the
         // first recording doesn't pay the cold-start penalty.
         Task.detached(priority: .utility) { await self.prewarm() }
-    }
-
-    private func loadSoundEffects() {
-        // Use the same pleasant "Glass" tone for both start and end,
-        // so pressing fn gives the same affordance as finishing.
-        startSound = NSSound(named: "Glass")
-        doneSound = NSSound(named: "Glass")
-        errorSound = NSSound(named: "Basso")
     }
 
     var soundEffectsEnabled: Bool {
