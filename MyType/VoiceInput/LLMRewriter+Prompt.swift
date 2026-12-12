@@ -31,11 +31,6 @@ extension LLMRewriter {
         return sections.joined(separator: "\n\n")
     }
 
-    /// The Claude Code session's system prompt for pre-warming at launch.
-    @MainActor static func buildSystemPromptForPrewarm() -> String {
-        buildSystemPrompt(language: VoiceInputLanguage.current)
-    }
-
     /// The rules for the warm Claude Code session, as its system prompt:
     /// everything that stays the same from one transcript to the next, so
     /// it's cached and a new app doesn't respawn the session. The app goes

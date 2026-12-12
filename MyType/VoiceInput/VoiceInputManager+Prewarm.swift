@@ -79,7 +79,7 @@ extension VoiceInputManager {
             (
                 LLMRewriter.isEnabled,
                 LLMRewriter.resolvedModel,
-                LLMRewriter.buildSystemPromptForPrewarm(),
+                LLMRewriter.buildSystemPrompt(language: VoiceInputLanguage.current),
                 LLMRewriter.resolvedEffort
             )
         }
