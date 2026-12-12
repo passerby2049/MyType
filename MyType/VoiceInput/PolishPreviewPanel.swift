@@ -62,6 +62,7 @@ final class PolishPreviewPanel {
     let model = PolishPreviewViewModel()
 
     private var panel: NSPanel?
+    private let fade = PanelFade()
     private var hostingView: NSHostingView<PolishPreviewView>?
 
     /// AX rect from the most recent show; cached so a state transition
@@ -83,7 +84,9 @@ final class PolishPreviewPanel {
         model.state = .loading
         let size = measureCardSize()
         applyFrame(panel, contentSize: size, anchorAXRect: anchorAXRect)
-        animateIn(panel)
+        if !panel.isVisible || panel.alphaValue < 0.99 {
+            fade.show(panel, duration: 0.18)
+        }
     }
 
     func showContent(_ text: String, original: String, footnote: String, anchorAXRect: CGRect?) {
@@ -107,7 +110,7 @@ final class PolishPreviewPanel {
 
     func dismiss() {
         guard let panel else { return }
-        animateOut(panel)
+        fade.hide(panel, duration: 0.16)
     }
 
     // MARK: - Panel construction
@@ -156,7 +159,7 @@ final class PolishPreviewPanel {
         contentSize: CGSize,
         anchorAXRect: CGRect?
     ) -> NSRect {
-        let screen = activeScreen()
+        let screen = NSScreen.underMouse ?? NSScreen()
         let screenFrame = screen.frame
 
         let cardW = contentSize.width
@@ -194,38 +197,4 @@ final class PolishPreviewPanel {
         )
     }
 
-    private func activeScreen() -> NSScreen {
-        let mouse = NSEvent.mouseLocation
-        if let hit = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) {
-            return hit
-        }
-        return NSScreen.main ?? NSScreen.screens.first ?? NSScreen()
-    }
-
-    // MARK: - Show / Hide animation
-
-    private func animateIn(_ panel: NSPanel) {
-        panel.animations = [:]
-        if !panel.isVisible || panel.alphaValue < 0.99 {
-            panel.alphaValue = 0
-            panel.orderFrontRegardless()
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.18
-                panel.animator().alphaValue = 1
-            }
-        }
-    }
-
-    private func animateOut(_ panel: NSPanel) {
-        panel.animations = [:]
-        let panelRef = panel
-        NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.16
-            panelRef.animator().alphaValue = 0
-        }, completionHandler: { [weak panelRef] in
-            if panelRef?.alphaValue == 0 {
-                panelRef?.orderOut(nil)
-            }
-        })
-    }
 }

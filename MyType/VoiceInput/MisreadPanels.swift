@@ -176,9 +176,7 @@ final class MisreadPanels {
 
     /// The bar right of the pill's spot; the sheet centred above it (where the problem card goes).
     private func place(bar: NSPanel, sheet: NSPanel) {
-        let mouse = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
-        guard let frame = screen?.visibleFrame else { return }
+        guard let frame = NSScreen.underMouse?.visibleFrame else { return }
         let pillMidY = frame.minY + 12 + 18
         if let host = bar.contentView {
             let size = host.fittingSize

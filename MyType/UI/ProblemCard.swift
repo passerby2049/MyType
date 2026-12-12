@@ -23,6 +23,7 @@ final class ProblemCard {
     }
 
     private var panel: NSPanel?
+    private let fade = PanelFade()
     private let model = ProblemCardModel()
     private var hideTask: Task<Void, Never>?
 
@@ -31,13 +32,7 @@ final class ProblemCard {
         let panel = self.panel ?? makePanel()
         self.panel = panel
         place(panel)
-        panel.animations = [:]
-        panel.alphaValue = 0
-        panel.orderFrontRegardless()
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.2
-            panel.animator().alphaValue = 1
-        }
+        fade.show(panel, duration: 0.2)
         scheduleHide()
     }
 
@@ -52,12 +47,7 @@ final class ProblemCard {
     func dismiss() {
         hideTask?.cancel()
         guard let panel, panel.isVisible else { return }
-        NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.25
-            panel.animator().alphaValue = 0
-        }, completionHandler: { [weak panel] in
-            if panel?.alphaValue == 0 { panel?.orderOut(nil) }
-        })
+        fade.hide(panel, duration: 0.25)
     }
 
     fileprivate func hovering(_ inside: Bool) {
@@ -99,9 +89,7 @@ final class ProblemCard {
     private func place(_ panel: NSPanel) {
         guard let host = panel.contentView else { return }
         let size = host.fittingSize
-        let mouse = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
-        guard let frame = screen?.visibleFrame else { return }
+        guard let frame = NSScreen.underMouse?.visibleFrame else { return }
         let pillTop = frame.minY + 12 + 36
         panel.setFrame(NSRect(x: frame.midX - size.width / 2, y: pillTop + 10, width: size.width, height: size.height), display: true)
     }

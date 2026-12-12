@@ -15,9 +15,7 @@ final class VoiceInputPanel {
 
     private var panel: NSPanel?
     private weak var manager: VoiceInputManager?
-    /// Bumped by every show and hide; a hide's completion orders the panel
-    /// out only if nothing came after it.
-    private var visibilityGeneration = 0
+    private let fade = PanelFade()
 
     init(manager: VoiceInputManager) {
         self.manager = manager
@@ -35,7 +33,7 @@ final class VoiceInputPanel {
         // not just NSScreen.main — matters in multi-monitor setups.
         // Hugs the dock the way Typeless does (~12pt clearance) so it
         // doesn't float in the middle of the screen.
-        guard let screen = Self.activeScreen() else { return }
+        guard let screen = NSScreen.underMouse else { return }
         let screenFrame = screen.visibleFrame
         let panelWidth = Self.contentSize.width
         let panelHeight = Self.contentSize.height
@@ -55,47 +53,12 @@ final class VoiceInputPanel {
             display: true
         )
 
-        // A re-record during the hide's fade cuts that animation short and
-        // its completion runs right after the alpha is reset to 0 below —
-        // checking alphaValue there can't tell it apart from a real hide.
-        visibilityGeneration += 1
-        panel.animations = [:]
-        panel.orderFrontRegardless()
-        panel.alphaValue = 0
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.2
-            panel.animator().alphaValue = 1
-        }
+        fade.show(panel, duration: 0.2)
     }
 
     func hidePanel() {
         guard let panel else { return }
-        let panelRef = panel
-        visibilityGeneration += 1
-        let generation = visibilityGeneration
-        panelRef.animations = [:]
-        NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.25
-            panelRef.animator().alphaValue = 0
-        }, completionHandler: { [weak self, weak panelRef] in
-            // Only order out if no showPanel came after this hide.
-            MainActor.assumeIsolated {
-                guard self?.visibilityGeneration == generation else { return }
-                panelRef?.orderOut(nil)
-            }
-        })
-    }
-
-    /// The screen the user is currently working on — i.e. the one that
-    /// contains the mouse cursor. Falls back to NSScreen.main, then to
-    /// the first screen. Returns nil only when the app has no attached
-    /// screens at all (vanishingly rare during normal lifecycle).
-    private static func activeScreen() -> NSScreen? {
-        let mouse = NSEvent.mouseLocation
-        if let hit = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) {
-            return hit
-        }
-        return NSScreen.main ?? NSScreen.screens.first
+        fade.hide(panel, duration: 0.25)
     }
 
     private func createPanel() {
@@ -139,5 +102,50 @@ final class VoiceInputPanel {
         panel.contentView?.addSubview(hostingView)
 
         self.panel = panel
+    }
+}
+
+/// Fades a panel in from transparent, and out and away. A fade-out orders
+/// the panel out only if no fade-in came after it: a show during the
+/// fade-out cuts it short, and its completion runs right after the show has
+/// set the alpha to 0, so checking alphaValue there can't tell it apart from
+/// a real hide (the pill vanished on a re-record within ~1 s).
+@MainActor
+final class PanelFade {
+    private var generation = 0
+
+    func show(_ panel: NSPanel, duration: TimeInterval) {
+        generation += 1
+        panel.animations = [:]
+        panel.alphaValue = 0
+        panel.orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = duration
+            panel.animator().alphaValue = 1
+        }
+    }
+
+    func hide(_ panel: NSPanel, duration: TimeInterval) {
+        generation += 1
+        let generation = generation
+        panel.animations = [:]
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = duration
+            panel.animator().alphaValue = 0
+        }, completionHandler: { [weak self, weak panel] in
+            MainActor.assumeIsolated {
+                guard self?.generation == generation else { return }
+                panel?.orderOut(nil)
+            }
+        })
+    }
+}
+
+extension NSScreen {
+    /// The screen the user is working on: the one with the pointer, else the
+    /// main one; nil only with no screen attached.
+    static var underMouse: NSScreen? {
+        let mouse = NSEvent.mouseLocation
+        return screens.first { $0.frame.contains(mouse) } ?? main ?? screens.first
     }
 }
