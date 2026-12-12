@@ -3,7 +3,10 @@
 // the record's new fields; then times the pick + read against the real Claude desktop app if it is running.
 // Build: swiftc -O -o context-check main.swift ../../MyType/VoiceInput/ClaudeSessionLog.swift \
 //   ../../MyType/VoiceInput/ConversationContext.swift ../../MyType/VoiceInput/SentTextAligner.swift \
-//   ../../MyType/VoiceInput/VoiceInputRecord.swift
+//   ../../MyType/VoiceInput/VoiceInputRecord.swift ../../MyType/VoiceInput/VoiceMisread.swift \
+//   ../../MyType/VoiceInput/MisreadJudge.swift ../../MyType/VoiceInput/MisreadCandidates.swift \
+//   ../../MyType/AI/ClaudeCodeVoicePolishSession.swift ../../MyType/AI/ClaudeCodeHelpers.swift ../misread-check/Shims.swift \
+//   -I ../misread-check/.build -L ../misread-check/.build -lLifeKit   (LifeKit as ../misread-check/build.sh makes it)
 import AppKit
 
 var failures = 0
