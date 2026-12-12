@@ -113,9 +113,8 @@ final class MisreadCoach {
 
     /// A dictation starts: the sheet shrinks back to its bar.
     func dictationStarted() {
-        guard let model, model.phase == .sheet else { return }
-        model.phase = .bar
-        panels.update(model)
+        guard model?.phase == .sheet else { return }
+        collapse()
     }
 
     // MARK: - Practice
@@ -174,31 +173,29 @@ final class MisreadCoach {
         model.selected = selected
         if selected { scheduleIdle() } else {
             idleTask?.cancel()
-            if model.practising { recorder.cancel(); model.practising = false; model.level = 0 }
+            if model.practising { dropTake(model) }
         }
     }
 
     /// esc: a take being recorded is dropped; otherwise the sheet gives the keyboard back.
     func escape() {
         guard let model else { return }
-        if model.practising {
-            recorder.cancel()
-            model.practising = false
-            model.level = 0
-            return
-        }
-        panels.deselect()
+        if model.practising { dropTake(model) } else { panels.deselect() }
     }
 
-    func expand() {
-        guard let model else { return }
-        model.phase = .sheet
-        panels.update(model)
+    private func dropTake(_ model: MisreadSheetModel) {
+        recorder.cancel()
+        model.practising = false
+        model.level = 0
     }
 
-    func collapse() {
+    func expand() { show(.sheet) }
+
+    func collapse() { show(.bar) }
+
+    private func show(_ phase: MisreadSheetModel.Phase) {
         guard let model else { return }
-        model.phase = .bar
+        model.phase = phase
         panels.update(model)
     }
 
@@ -217,7 +214,11 @@ final class MisreadCoach {
             logger.error("label not saved: \(error.localizedDescription, privacy: .public)")
         }
         VoiceInputStore.shared.update(model.recordID) { record in
-            record.misreads = record.misreads?.map { $0.word == word ? VoiceMisread(word: $0.word, heard: $0.heard, ipa: $0.ipa, tip: $0.tip, notMisread: true) : $0 }
+            record.misreads = record.misreads?.map { misread in
+                var misread = misread
+                if misread.word == word { misread.notMisread = true }
+                return misread
+            }
         }
         if model.isEmpty { done() } else { panels.relayout() }
     }
