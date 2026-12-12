@@ -38,13 +38,7 @@ enum AXSelectionLocator {
         // swiftlint:disable:next force_cast — AX returns AXUIElement
         let focusedElement = focused as! AXUIElement
 
-        if let rect = selectedRangeBoundsRect(focusedElement) {
-            return rect
-        }
-        if let rect = elementFrameRect(focusedElement) {
-            return rect
-        }
-        return nil
+        return selectedRangeBoundsRect(focusedElement) ?? elementFrameRect(focusedElement)
     }
 
     // MARK: - Selection Range Bounds
