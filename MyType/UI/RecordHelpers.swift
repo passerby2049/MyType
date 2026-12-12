@@ -107,8 +107,9 @@ enum RecordActions {
     /// Polish the raw transcript again with today's settings.
     static func repolish(_ record: VoiceInputRecord) async throws {
         let started = Date()
+        let input = DictationOptimizer.optimize(record.rawTranscript)
         let polished = try await LLMRewriter.rewrite(
-            rawText: DictationOptimizer.optimize(record.rawTranscript),
+            rawText: input,
             language: VoiceInputLanguage.current,
             model: LLMRewriter.resolvedModel,
             vocabulary: VocabularyStore.shared.enabledTerms,
@@ -117,7 +118,7 @@ enum RecordActions {
         let elapsed = Date().timeIntervalSince(started)
         VoiceInputStore.shared.update(record.id) { rec in
             rec.text = polished
-            rec.wasRewritten = polished != record.rawTranscript
+            rec.wasRewritten = polished != input
             rec.llmPolishTime = elapsed
             rec.errorCode = nil
         }
