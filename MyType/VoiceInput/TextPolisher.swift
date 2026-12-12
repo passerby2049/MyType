@@ -35,53 +35,27 @@ enum TextPolisher {
         logger.info("Polish START — model=\(model, privacy: .public) input=\(text.count) chars")
 
         let started = Date.now
-        let raw: String
+        var raw = ""
         if AIProvider.provider(for: model) == .claudeCode {
-            raw = try await polishViaClaudeCodeSession(text: text, model: model, frontApp: frontApp)
+            let effort = await MainActor.run { LLMRewriter.resolvedEffort }
+            let app = frontApp?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            raw = try await ClaudeCodeVoicePolishSession.textPolish.polish(
+                text: (app.isEmpty ? "" : "<app>\(app)</app>\n") + "<text>\n\(text)\n</text>",
+                systemPrompt: systemPrompt,
+                model: model,
+                effort: effort
+            )
         } else {
-            raw = try await polishViaStream(text: text, model: model, frontApp: frontApp)
+            let prompt = (ruleSections(frontApp: frontApp) + ["Input:\n\(text)"]).joined(separator: "\n\n")
+            for try await chunk in AIProvider.stream(prompt: prompt, model: model, temperature: 0.2) {
+                raw += chunk
+            }
         }
 
         let elapsed = Date.now.timeIntervalSince(started)
         logger.info("Polish DONE — \(raw.count) chars, \(String(format: "%.2f", elapsed))s")
 
         return applyGuardrails(rawOutput: raw, originalText: text)
-    }
-
-    // MARK: - Stream Path
-
-    private static func polishViaStream(
-        text: String,
-        model: String,
-        frontApp: String?
-    ) async throws -> String {
-        let prompt = buildPrompt(text: text, frontApp: frontApp)
-        var collected = ""
-        for try await chunk in AIProvider.stream(
-            prompt: prompt,
-            model: model,
-            temperature: 0.2
-        ) {
-            collected += chunk
-        }
-        return collected
-    }
-
-    // MARK: - Claude Code Session Path
-
-    private static func polishViaClaudeCodeSession(
-        text: String,
-        model: String,
-        frontApp: String?
-    ) async throws -> String {
-        let effort = await MainActor.run { LLMRewriter.resolvedEffort }
-        let app = frontApp?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return try await ClaudeCodeVoicePolishSession.textPolish.polish(
-            text: (app.isEmpty ? "" : "<app>\(app)</app>\n") + "<text>\n\(text)\n</text>",
-            systemPrompt: systemPrompt,
-            model: model,
-            effort: effort
-        )
     }
 
     // MARK: - Guardrails
@@ -99,12 +73,6 @@ enum TextPolisher {
     }
 
     // MARK: - Prompt
-
-    private static func buildPrompt(text: String, frontApp: String?) -> String {
-        var sections = ruleSections(frontApp: frontApp)
-        sections.append("Input:\n\(text)")
-        return sections.joined(separator: "\n\n")
-    }
 
     /// The warm session's system prompt: the rules, the same every time
     /// (the app goes with each text), so it's cached and not respawned.
