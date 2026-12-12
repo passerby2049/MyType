@@ -113,8 +113,12 @@ extension VoiceInputManager {
         let mouseFallback = NSEvent.mouseLocation
         logger.info("Polish target: \(self.capturedTargetName ?? "unknown") (pid=\(self.capturedTargetPID ?? -1))")
 
-        processingTask?.cancel()
+        // A preview still up is cancelled, and finishes (its keys, panel
+        // and clipboard) before this one starts.
+        let previous = processingTask
+        previous?.cancel()
         processingTask = Task { @MainActor [weak self] in
+            await previous?.value
             await self?.runPolishFlow(mouseFallback: mouseFallback)
         }
     }
@@ -189,7 +193,11 @@ extension VoiceInputManager {
             }
         }
 
-        let outcome = await session.awaitOutcome()
+        let outcome = await withTaskCancellationHandler {
+            await session.awaitOutcome()
+        } onCancel: {
+            Task { @MainActor in session.userCancelled() }
+        }
 
         hotkeyMonitor.shouldInterceptPolishKeys = false
         hotkeyMonitor.onPolishAccept = nil
