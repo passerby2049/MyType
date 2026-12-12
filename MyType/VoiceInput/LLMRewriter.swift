@@ -38,14 +38,6 @@ enum LLMRewriter {
         /// + grammar / naturalness correction for English-as-second-language
         /// practice. Still meaning-preserving, no paraphrasing.
         case medium
-
-        var displayName: String {
-            switch self {
-            case .strict: return "Strict"
-            case .light:  return "Light"
-            case .medium: return "Medium"
-            }
-        }
     }
 
     /// Resolved polish mode. Reads `polishModeKey`, falling back to the
@@ -58,8 +50,6 @@ enum LLMRewriter {
         }
         return UserDefaults.standard.bool(forKey: lightPolishKey) ? .light : .strict
     }
-
-    static var lightPolishEnabled: Bool { polishMode != .strict }
 
     static var resolvedEffort: String {
         let v = UserDefaults.standard.string(forKey: effortKey) ?? ""
@@ -194,7 +184,7 @@ enum LLMRewriter {
     /// strip wrappers, keep the original when the reply isn't a polish
     /// of it (`PolishOutputGuard`).
     private static func applyGuardrails(rawOutput: String, rawText: String) -> String {
-        let cleaned = stripWrappers(rawOutput)
+        let cleaned = PolishOutputGuard.stripWrappers(rawOutput, labels: ["Output:", "Corrected:", "Result:", "输出：", "纠正后："])
 
         if let reason = PolishOutputGuard.rejection(output: cleaned, input: rawText) {
             logger.warning("🤖 LLM reply rejected (\(reason, privacy: .public)) — keeping original")

@@ -7,6 +7,34 @@
 import Foundation
 
 enum PolishOutputGuard {
+    /// The reply without what models sometimes put around it: a code fence,
+    /// leading `labels` ("Output:", "输出："…, each tried once, in order) and
+    /// surrounding quotes.
+    static func stripWrappers(_ raw: String, labels: [String]) -> String {
+        var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if s.hasPrefix("```") {
+            if let firstNewline = s.firstIndex(of: "\n") {
+                s = String(s[s.index(after: firstNewline)...])
+            }
+            if let lastFence = s.range(of: "```", options: .backwards) {
+                s = String(s[..<lastFence.lowerBound])
+            }
+            s = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        for prefix in labels where s.hasPrefix(prefix) {
+            s = String(s.dropFirst(prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        let quotePairs: [(Character, Character)] = [("\"", "\""), ("\u{201C}", "\u{201D}"), ("\u{2018}", "\u{2019}")]
+        for (open, close) in quotePairs where s.first == open && s.last == close && s.count >= 2 {
+            s = String(s.dropFirst().dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
+            break
+        }
+        return s
+    }
+
     /// Why the reply can't replace the input, or nil when it can.
     ///
     /// Measured on 1,224 polishes (history plus eval runs): the reply's

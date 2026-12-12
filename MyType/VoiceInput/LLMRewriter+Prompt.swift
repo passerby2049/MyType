@@ -388,38 +388,4 @@ extension LLMRewriter {
         corrected text.
         """
     }
-
-    static func stripWrappers(_ raw: String) -> String {
-        var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        if s.hasPrefix("```") {
-            if let firstNewline = s.firstIndex(of: "\n") {
-                s = String(s[s.index(after: firstNewline)...])
-            }
-            if let lastFence = s.range(of: "```", options: .backwards) {
-                s = String(s[..<lastFence.lowerBound])
-            }
-            s = s.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-
-        for prefix in ["Output:", "Corrected:", "Result:", "输出：", "纠正后："] {
-            if s.hasPrefix(prefix) {
-                s = String(s.dropFirst(prefix.count))
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-        }
-
-        let quotePairs: [(Character, Character)] = [
-            ("\"", "\""),
-            ("\u{201C}", "\u{201D}"),
-            ("\u{2018}", "\u{2019}"),
-        ]
-        for (open, close) in quotePairs where s.first == open && s.last == close && s.count >= 2 {
-            s = String(s.dropFirst().dropLast())
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            break
-        }
-
-        return s
-    }
 }

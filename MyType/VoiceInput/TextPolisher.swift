@@ -90,7 +90,7 @@ enum TextPolisher {
     /// about the task (`PolishOutputGuard`) — fall back to the original.
     /// We never want polish to delete or hallucinate text.
     private static func applyGuardrails(rawOutput: String, originalText: String) -> String {
-        let cleaned = stripWrappers(rawOutput)
+        let cleaned = PolishOutputGuard.stripWrappers(rawOutput, labels: ["Output:", "Polished:", "Result:", "输出：", "润色后："])
         if let reason = PolishOutputGuard.rejection(output: cleaned, input: originalText) {
             logger.warning("Polish reply rejected (\(reason, privacy: .public)) — keeping original")
             return originalText
@@ -192,43 +192,5 @@ enum TextPolisher {
         preserve technical wording and structure. Do not add facts, greetings, \
         or sign-offs the user did not write.
         """
-    }
-
-    // MARK: - Response cleanup
-
-    /// Strip common LLM wrappers: code fences, surrounding quotes, and
-    /// leading "Output:" / "Polished:" labels models occasionally insert.
-    private static func stripWrappers(_ raw: String) -> String {
-        var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        if s.hasPrefix("```") {
-            if let firstNewline = s.firstIndex(of: "\n") {
-                s = String(s[s.index(after: firstNewline)...])
-            }
-            if let lastFence = s.range(of: "```", options: .backwards) {
-                s = String(s[..<lastFence.lowerBound])
-            }
-            s = s.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-
-        for prefix in ["Output:", "Polished:", "Result:", "输出：", "润色后："] {
-            if s.hasPrefix(prefix) {
-                s = String(s.dropFirst(prefix.count))
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-        }
-
-        let quotePairs: [(Character, Character)] = [
-            ("\"", "\""),
-            ("\u{201C}", "\u{201D}"),
-            ("\u{2018}", "\u{2019}"),
-        ]
-        for (open, close) in quotePairs where s.first == open && s.last == close && s.count >= 2 {
-            s = String(s.dropFirst().dropLast())
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            break
-        }
-
-        return s
     }
 }
