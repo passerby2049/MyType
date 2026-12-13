@@ -43,8 +43,12 @@ extension VoiceInputManager {
         qwen3Loading = (engine, task)
         defer { if qwen3Loading?.task == task { qwen3Loading = nil } }
         let model = try await task.value
-        qwen3Model = model
-        qwen3LoadedEngine = engine
+        // Kept only while this is still the load in flight: when the engine was switched meanwhile, the newer load owns
+        // qwen3Model and a slower old one finishing later must not replace it.
+        if qwen3Loading?.task == task {
+            qwen3Model = model
+            qwen3LoadedEngine = engine
+        }
         return model
     }
 
